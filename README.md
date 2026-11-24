@@ -1,29 +1,44 @@
 # DocuCheck
 
-> **Python research graph for document claim extraction and best-effort fact-checking**
+> **Python research graph for evidence-aware document claim extraction and fact-checking**
 
 [![Python Version](https://img.shields.io/badge/Python-3.11%2B-blue.svg?style=for-the-badge&logo=python)](https://python.org)
-[![Tests](https://img.shields.io/badge/tests-local%20suite%20offline-2ea44f.svg?style=for-the-badge&logo=pytest)](tests)
+[![Tests](https://img.shields.io/badge/tests-local%20suite-66%20passed-2ea44f.svg?style=for-the-badge&logo=pytest)](tests)
 
 ---
 
 ## 📖 Overview
 
-**Autonomous Researcher** is a multi-agent research system that helps researchers, journalists, and students scaffold, verify, and fact-check research on any topic.
+**DocuCheck** is a Python research graph that helps researchers, journalists, and students extract and fact-check claims in documents against academic literature.
 
-Unlike tools like Undermind or Elicit that merely find and summarize sources, Autonomous Researcher goes further:
+The current implementation provides:
 
-- Every claim is verified against academic sources
-- Confidence score assigned per claim
-- Conflicting sources flagged automatically
-- Quantitative claims verified via sandboxed code execution
-- Full audit trail for every conclusion
+- Claim extraction from uploaded PDF, DOCX, Markdown, and text documents
+- Semantic Scholar and OpenAlex literature ingestion
+- Claim verdicts: `SUPPORTED`, `REFUTED`, or `UNVERIFIABLE`
+- Passage-level evidence records with direction, location, and review flags
+- Confidence scores and structured node-level trace output
+- Citation eligibility checks that block claims without clean evidence
+- Optional Markdown and JSON-style structured output
+
+DocuCheck is currently a local Python pipeline. It does not yet provide a web UI, hosted API, automatic citation insertion, bibliography generation, or a production-safe multi-user service.
 
 ### Operational Modes
 
 1. **Research Scaffold** — Generate a research framework from a topic and literature corpus.
 2. **Improve** — Planned; draft improvement is not implemented yet.
 3. **Fact Check** — Extract claims from an existing document and check them against supplied literature.
+
+### Citation safety contract
+
+The current citation contract is a safety boundary for the planned citation generator:
+
+- A claim must have a `SUPPORTED` verdict and evidence before it is citation-eligible.
+- Evidence must include a non-empty source and quote, with no review flags.
+- Claims without sufficient evidence remain `needs_review` and cannot receive an automatic citation.
+- Citation status values are `verified`, `needs_review`, `rejected`, and `failed`.
+
+Automatic citation insertion and bibliography formatting are planned next; this release does not claim to generate citations yet.
 
 ---
 
@@ -33,10 +48,10 @@ Unlike tools like Undermind or Elicit that merely find and summarize sources, Au
 | :--- | :--- |
 | **Runtime** | Python 3.11+ |
 | **LLM assistance** | Gemini 1.5 Flash REST API, with deterministic heuristic fallbacks |
-| **Vector Search & ML** | FAISS (`faiss-cpu`), `sentence-transformers` (`all-MiniLM-L6-v2`), NumPy |
+| **Vector Search & ML** | FAISS (`faiss-cpu`) paper cache, `sentence-transformers` (`all-MiniLM-L6-v2`), NumPy |
 | **Literature Ingestion** | Semantic Scholar API, OpenAlex API, requests, Tenacity |
 | **Document Ingestion** | PDF, DOCX, Markdown, and plain-text parsing |
-| **Code Execution** | Optional E2B Code Interpreter (`E2B_API_KEY`); local fallback for development only |
+| **Code Execution** | Optional E2B Code Interpreter (`E2B_API_KEY`); local subprocess fallback is development-only and unsafe for public uploads |
 | **Testing & Quality** | PyTest 8.x with local and integration markers |
 
 The web frontend, FastAPI streaming API, multi-provider LLM ensemble, and ArXiv fetcher remain planned rather than implemented.
@@ -56,7 +71,8 @@ DocuCheck currently processes research queries and uploaded documents through a 
 ┌─────────────────────────────────────────────────────────────┐
 │                 Stage 1: Literature Pipeline                │
 │ ──▶ Fetch Papers (Semantic Scholar / OpenAlex)              │
-│ ──▶ Generate Embeddings & Index in FAISS Vector Store       │
+│ ──▶ Cache paper embeddings in FAISS                         │
+│     (claim retrieval is currently passage/lexical-based)   │
 └──────────────────────────────┬──────────────────────────────┘
                                │
                                ▼
@@ -179,7 +195,7 @@ docucheck/
 
 ### Python API & Output
 
-DocuCheck returns a structured dictionary from `ResearchGraph.run()` or a `ResearchState` from `run_fact_check_only()`. Markdown report generation is available through the writer module. A web/API shell is planned but is not currently present.
+DocuCheck returns a structured dictionary from `ResearchGraph.run()` or a `ResearchState` from `run_fact_check_only()`. Markdown report generation is available through the writer module. The citation contract is exposed in each verification as `citation_status` and `citation_eligible`. A web/API shell is planned but is not currently present.
 
 ### Running via Python API
 
