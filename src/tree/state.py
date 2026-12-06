@@ -173,6 +173,7 @@ class ResearchState:
 
     # ---- FactChecker outputs ----
     verifications: list[ClaimVerification] = field(default_factory=list)
+    citation_proposals: list = field(default_factory=list)
 
     # ---- Budget tracking ----
     budget_usd: float = 0.50          # total sandbox budget for this run
@@ -273,6 +274,12 @@ class ResearchState:
                 }
                 for v in self.verifications
             ],
+            "citation_proposals": [proposal.to_dict() for proposal in self.citation_proposals],
+            "bibliography": list(dict.fromkeys(
+                proposal.bibliography_entry
+                for proposal in self.citation_proposals
+                if proposal.bibliography_entry
+            )),
             "citations": [
                 {
                     "source_id": status.source_id,

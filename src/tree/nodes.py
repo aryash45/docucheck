@@ -23,6 +23,7 @@ from .state import (
 from .evidence import review_evidence, to_passage_evidence
 from src.retrieval.evidence import PassageRetriever
 from src.citations.resolver import CitationResolver
+from src.citations.generator import generate_citation_proposals
 
 logger = logging.getLogger(__name__)
 
@@ -495,6 +496,7 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
         )
 
     state.verifications = verifications
+    state.citation_proposals = generate_citation_proposals(state.verifications, state.papers)
     if state.resolve_citations:
         state.citation_statuses = CitationResolver().resolve_papers(state.papers)
     return state

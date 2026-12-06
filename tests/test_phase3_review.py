@@ -4,6 +4,7 @@ from src.ingestion.chunker import TextChunk
 from src.literature.fetcher import Paper
 from src.tree.nodes import fact_checker_node
 from src.tree.state import Claim, CitationStatus, ClaimVerification, ResearchState
+from src.citations.generator import generate_citation_proposals
 
 
 def _evidence(direction: str, score: float = 0.8, quote: str = "Exact passage") -> PassageEvidence:
@@ -106,3 +107,55 @@ def test_output_exposes_citation_contract():
     result = output["verifications"][0]
     assert result["citation_status"] == CitationStatus.NEEDS_REVIEW
     assert result["citation_eligible"] is False
+
+
+def test_citation_generator_blocks_unsupported_claim():
+    verification = ClaimVerification(
+        claim_id="claim",
+        supported=False,
+        confidence=0.2,
+        supporting_sources=[],
+        contradicting_sources=[],
+        verdict="UNVERIFIABLE",
+    )
+
+    proposal = generate_citation_proposals([verification], [])[0]
+    assert proposal.status == CitationStatus.NEEDS_REVIEW
+    assert proposal.citation_text == ""
+
+
+def test_citation_generator_creates_apa_proposal_from_clean_evidence():
+    evidence = _evidence("supporting")
+    evidence.source_url = "https://example.org/paper"
+    evidence.chunk_id = "paper:chunk_0"
+    verification = ClaimVerification(
+        claim_id="claim",
+        supported=True,
+        confidence=0.9,
+        supporting_sources=["Paper"],
+        contradicting_sources=[],
+        verdict="SUPPORTED",
+        evidence=[evidence],
+    )
+    paper = Paper("paper", "Paper", "", ["Ada Lovelace"], 2024, 0, "test", "https://example.org/paper")
+
+    proposal = generate_citation_proposals([verification], [paper])[0]
+    assert proposal.status == CitationStatus.VERIFIED
+    assert proposal.citation_text == "(Lovelace, 2024)"
+    assert proposal.quote == "Exact passage"
+    assert verification.citation_status == CitationStatus.VERIFIED
+    assert "Paper" in proposal.bibliography_entry
+
+
+def test_fact_checker_exposes_citation_proposals(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    paper = Paper("paper", "Paper", "No comparable evidence is reported.", [], 2026, 0, "test", "https://example.org/paper")
+    state = ResearchState(
+        papers=[paper],
+        claims=[Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])],
+        passages=[TextChunk("paper:chunk_0", "No comparable evidence is reported for whether the treatment reduces mortality.", 0, 1, document_id="paper")],
+    )
+
+    fact_checker_node(state)
+    assert len(state.citation_proposals) == 1
+    assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
