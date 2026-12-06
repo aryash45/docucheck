@@ -151,6 +151,7 @@ class ResearchState:
     """
 
     # ---- Inputs (set before the graph runs) ----
+    run_id: str = ""
     topic: str = ""
     papers: list = field(default_factory=list)   # list[Paper] from Stage 1
 
@@ -181,6 +182,7 @@ class ResearchState:
 
     # ---- Final structured output ----
     output: Optional[dict] = None     # produced by graph after all nodes
+    status: str = "running"           # running | completed | degraded | failed
 
     # ---- Audit trail ----
     trace: list[PipelineTraceEvent] = field(default_factory=list)
@@ -205,6 +207,7 @@ class ResearchState:
     def to_output_dict(self) -> dict:
         """Produce the structured evidence map consumed by Stage 5 (writer)."""
         return {
+            "run_id": self.run_id,
             "topic": self.topic,
             "angles": [
                 {
@@ -309,4 +312,5 @@ class ResearchState:
                 for event in self.trace
             ],
             "errors": self.errors,
+            "status": self.status,
         }

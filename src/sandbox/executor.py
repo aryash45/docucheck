@@ -202,6 +202,20 @@ class _E2BExecutor:
 # ---------------------------------------------------------------------------
 # Public SandboxExecutor — auto-selects E2B or local fallback
 # ---------------------------------------------------------------------------
+class _DisabledExecutor:
+    """Safe public-mode backend when no remote sandbox is configured."""
+
+    def run(self, code: str) -> SandboxResult:
+        return SandboxResult(
+            success=False,
+            stdout="",
+            stderr="",
+            output_files={},
+            execution_time_ms=0,
+            error="Code execution is disabled until E2B is configured.",
+        )
+
+
 class SandboxExecutor:
     """
     Main entry point for Stage 2.
@@ -212,13 +226,20 @@ class SandboxExecutor:
         result = executor.run("print(1 + 1)")
         print(result.stdout)   # "2"
 
-    Auto-detects E2B_API_KEY. Falls back to local subprocess when absent.
+    Auto-detects E2B_API_KEY. Local subprocess execution is opt-in for tests.
     Tracks cumulative spend so callers can enforce a budget cap.
     """
 
-    def __init__(self, timeout_seconds: int = 60, budget_usd: float = 1.0):
+    def __init__(
+        self,
+        timeout_seconds: int = 60,
+        budget_usd: float = 1.0,
+        allow_local: bool | None = None,
+    ):
         self.budget_usd = budget_usd
         self._spent_usd = 0.0
+        if allow_local is None:
+            allow_local = os.getenv("DOCUCHECK_ALLOW_LOCAL_SANDBOX") == "1"
 
         if os.getenv("E2B_API_KEY") and not os.getenv("E2B_API_KEY", "").startswith("your_"):
             try:
@@ -228,13 +249,13 @@ class SandboxExecutor:
                 self._mode = "e2b"
                 logger.info("SandboxExecutor: using E2B cloud sandbox")
             except Exception as exc:
-                logger.warning("E2B init failed (%s); falling back to local executor", exc)
-                self._backend = _LocalExecutor(timeout_seconds=min(timeout_seconds, 30))
-                self._mode = "local"
+                logger.warning("E2B init failed (%s); code execution disabled", exc)
+                self._backend = _LocalExecutor(timeout_seconds=min(timeout_seconds, 30)) if allow_local else _DisabledExecutor()
+                self._mode = "local" if allow_local else "disabled"
         else:
-            self._backend = _LocalExecutor(timeout_seconds=min(timeout_seconds, 30))
-            self._mode = "local"
-            logger.info("SandboxExecutor: using local subprocess (no E2B key)")
+            self._backend = _LocalExecutor(timeout_seconds=min(timeout_seconds, 30)) if allow_local else _DisabledExecutor()
+            self._mode = "local" if allow_local else "disabled"
+            logger.info("SandboxExecutor: using %s mode", self._mode)
 
     @property
     def mode(self) -> str:

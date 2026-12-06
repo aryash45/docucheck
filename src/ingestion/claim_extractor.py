@@ -9,44 +9,15 @@ import re
 import textwrap
 from typing import Optional
 
-import requests
 
 from .parser import ParsedDocument
 from .chunker import TextChunker, TextChunk
 from src.tree.state import Claim
+from src.llm.gemini import call_gemini
+
+_call_gemini = call_gemini  # backwards-compatible test seam
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Gemini REST (identical helper to nodes.py — kept local to avoid coupling)
-# ---------------------------------------------------------------------------
-
-_GEMINI_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    "gemini-1.5-flash:generateContent"
-)
-
-
-def _call_gemini(prompt: str, max_tokens: int = 512) -> Optional[str]:
-    api_key = os.getenv("GEMINI_API_KEY", "")
-    if not api_key or api_key.startswith("your_"):
-        return None
-    try:
-        resp = requests.post(
-            f"{_GEMINI_URL}?key={api_key}",
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.2},
-            },
-            timeout=30,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception as exc:
-        logger.warning("Gemini call failed: %s", exc)
-        return None
-
 
 def _parse_json_list(text: str) -> list[str]:
     """Extract first JSON array of strings from LLM response."""

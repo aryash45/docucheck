@@ -42,8 +42,11 @@ Usage
 from __future__ import annotations
 
 import logging
+import json
 import time
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from .state import PipelineTraceEvent, ResearchState
@@ -86,6 +89,7 @@ def _run_traced_node(state: ResearchState, step_name: str, node_fn: Any) -> Rese
     except Exception as exc:
         status = "error"
         error = str(exc)
+        state.status = "failed"
         state.errors.append(f"Node '{step_name}' raised: {exc}")
         logger.error("ResearchGraph: %s raised: %s", step_name, exc, exc_info=True)
 
@@ -141,10 +145,22 @@ class ResearchGraph:
         budget_usd: float = 0.50,
         max_angles: int = 3,
         evidence_score_threshold: float = 0.3,
+        checkpoint_dir: str | Path | None = None,
     ):
         self.budget_usd = budget_usd
         self.max_angles = max_angles
         self.evidence_score_threshold = evidence_score_threshold
+        self.checkpoint_dir = Path(checkpoint_dir) if checkpoint_dir else None
+
+    def _checkpoint(self, state: ResearchState, step_name: str) -> None:
+        if self.checkpoint_dir is None:
+            return
+        run_dir = self.checkpoint_dir / state.run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        target = run_dir / f"{step_name}.json"
+        temp = target.with_suffix(".tmp")
+        temp.write_text(json.dumps(state.to_output_dict(), indent=2), encoding="utf-8")
+        temp.replace(target)
 
     def run(self, topic: str, papers: list) -> dict:
         """
@@ -164,6 +180,7 @@ class ResearchGraph:
             scores, claims, verifications, budget, errors.
         """
         state = ResearchState(
+            run_id=uuid.uuid4().hex,
             topic=topic,
             papers=papers,
             budget_usd=self.budget_usd,
@@ -181,10 +198,15 @@ class ResearchGraph:
             logger.info("ResearchGraph: → %s", step_name)
             step_start = time.monotonic()
             state = _run_traced_node(state, step_name, node_fn)
+            self._checkpoint(state, step_name)
             logger.info(
                 "ResearchGraph: ← %s (%.2fs)", step_name, time.monotonic() - step_start
             )
+            if state.status == "failed":
+                break
 
+        if state.status != "failed":
+            state.status = "degraded" if state.errors else "completed"
         output = state.to_output_dict()
         elapsed = time.monotonic() - t0
         logger.info(
@@ -205,8 +227,15 @@ class ResearchGraph:
         runs the full pipeline, and returns the mutated state (not the dict).
         Useful for testing individual nodes or resuming partial runs.
         """
+        if not state.run_id:
+            state.run_id = uuid.uuid4().hex
         for step_name, node_fn in _PIPELINE:
             state = _run_traced_node(state, step_name, node_fn)
+            self._checkpoint(state, step_name)
+            if state.status == "failed":
+                break
+        if state.status != "failed":
+            state.status = "degraded" if state.errors else "completed"
         state.output = state.to_output_dict()
         return state
 
@@ -231,6 +260,8 @@ class ResearchGraph:
         ResearchState
             Mutated state with ``state.verifications`` and ``state.output`` set.
         """
+        if not state.run_id:
+            state.run_id = uuid.uuid4().hex
         logger.info(
             "ResearchGraph.run_fact_check_only: claims=%d papers=%d",
             len(state.claims), len(state.papers),
@@ -241,9 +272,13 @@ class ResearchGraph:
         for step_name, node_fn in _FACT_CHECK_PIPELINE:
             logger.info("ResearchGraph: → %s (fact-check-only)", step_name)
             state = _run_traced_node(state, step_name, node_fn)
+            self._checkpoint(state, step_name)
+            if state.status == "failed":
+                break
 
         if input_claim_count > 0 and (not state.claims or not state.verifications):
             state.errors.append(_EMPTY_FACT_CHECK_ERROR)
+            state.status = "failed"
             logger.error(
                 "ResearchGraph.run_fact_check_only: %s input=%d output_claims=%d "
                 "verifications=%d",
@@ -253,6 +288,8 @@ class ResearchGraph:
                 len(state.verifications),
             )
 
+        if state.status != "failed":
+            state.status = "degraded" if state.errors else "completed"
         state.output = state.to_output_dict()
         logger.info(
             "ResearchGraph.run_fact_check_only: done in %.2fs | verified=%d errors=%d",

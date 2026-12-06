@@ -1,6 +1,4 @@
-arxiv>=2.1.0
 requests>=2.31.0
-pydantic>=2.0.0
 python-dotenv>=1.0.0
 pytest>=8.0.0
 pytest-asyncio>=0.23.0
@@ -12,4 +10,3 @@ faiss-cpu>=1.7.4
 # Document ingestion
 pymupdf>=1.24.0
 python-docx>=1.1.0
-chardet>=5.2.0

@@ -56,6 +56,32 @@ SAMPLE_ACADEMIC_TEXT = textwrap.dedent("""\
 """)
 
 
+def test_parser_rejects_oversized_and_unknown_files(tmp_path):
+    from src.ingestion.parser import DocumentParser
+
+    oversized = tmp_path / "paper.bin"
+    oversized.write_bytes(b"x" * 11)
+    result = DocumentParser(max_bytes=10).parse(oversized)
+    assert result.text == ""
+    assert "byte limit" in result.warnings[0]
+
+    unknown = tmp_path / "paper.bin"
+    unknown.write_bytes(b"small")
+    result = DocumentParser(max_bytes=10).parse(unknown)
+    assert result.text == ""
+    assert "Unsupported file type" in result.warnings[0]
+
+
+def test_parser_rejects_text_over_character_limit(tmp_path):
+    from src.ingestion.parser import DocumentParser
+
+    path = tmp_path / "paper.txt"
+    path.write_text("x" * 20, encoding="utf-8")
+    result = DocumentParser(max_text_chars=10).parse(path)
+    assert result.text == ""
+    assert "character limit" in result.warnings[0]
+
+
 # ---------------------------------------------------------------------------
 # TextChunker
 # ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import textwrap
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -118,11 +119,13 @@ class ScaffoldWriter:
         WriterResult
             Dataclass holding the path of each file written.
         """
+        run_dir = self.output_dir / uuid.uuid4().hex
+        run_writer = ScaffoldWriter(run_dir)
         paper_map = _paper_lookup(papers)
 
-        scaffold_path = self._write_scaffold(evidence_map, paper_map)
-        fact_check_path = self._write_fact_check_card(evidence_map)
-        sources_path = self._write_sources(evidence_map, paper_map)
+        scaffold_path = run_writer._write_scaffold(evidence_map, paper_map)
+        fact_check_path = run_writer._write_fact_check_card(evidence_map)
+        sources_path = run_writer._write_sources(evidence_map, paper_map)
 
         result = WriterResult(
             scaffold_path=str(scaffold_path),
@@ -304,6 +307,7 @@ class ScaffoldWriter:
         claims_data = em.get("claims", [])
         verif_data  = em.get("verifications", [])
         citation_data = em.get("citations", [])
+        proposal_data = em.get("citation_proposals", [])
 
         lines += [
             "# Fact-Check Card",
@@ -333,6 +337,8 @@ class ScaffoldWriter:
             f"| ⚠️ UNVERIFIABLE | {verdict_counts['UNVERIFIABLE']} |",
             "",
             f"**Citation checks:** {len(citation_data)} source(s) recorded",
+            "",
+            f"**Citation proposals:** {len(proposal_data)}",
             "",
             "---",
             "",
@@ -414,7 +420,31 @@ class ScaffoldWriter:
                             f"  > {item.get('quote', '').replace(chr(10), ' ')}",
                         ]
 
+                proposal = next(
+                    (item for item in proposal_data if item.get("claim_id") == claim_id),
+                    None,
+                )
+                if proposal:
+                    lines += [
+                        "",
+                        "#### Citation proposal",
+                        "",
+                        f"- **Status:** `{proposal.get('status', 'needs_review')}`",
+                    ]
+                    if proposal.get("citation_text"):
+                        lines.append(f"- **In-text citation:** {proposal['citation_text']}")
+                    if proposal.get("reason"):
+                        lines.append(f"- **Reason:** {proposal['reason']}")
+
                 lines += ["", "---", ""]
+
+        bibliography = list(dict.fromkeys(
+            item for item in em.get("bibliography", []) if item
+        ))
+        if bibliography:
+            lines += ["## Bibliography", ""]
+            lines.extend(f"- {item}" for item in bibliography)
+            lines.append("")
 
         return self._save(lines, "fact_check_card.md")
 

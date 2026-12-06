@@ -113,6 +113,14 @@ def test_sandbox_local_mode():
     print("\n--- TEST S2-1: SandboxExecutor local mode ---")
     executor = SandboxExecutor(timeout_seconds=10, budget_usd=1.0)
     assert executor.mode in ("e2b", "local"), "Unexpected executor mode"
+
+
+def test_sandbox_public_mode_does_not_execute_locally():
+    executor = SandboxExecutor(timeout_seconds=10, budget_usd=1.0, allow_local=False)
+    result = executor.run("print('must not run')")
+    assert executor.mode == "disabled"
+    assert result.success is False
+    assert "disabled" in (result.error or "")
     print(f"[OK] Executor mode: {executor.mode}")
 
 

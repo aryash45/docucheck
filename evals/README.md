@@ -18,6 +18,10 @@ python -m evals.run_eval --dataset evals/data/public/scifact_dev.jsonl \
 # Run the 2026 scientific-verification benchmark
 python -m evals.run_eval --dataset evals/data/public/gendata_2026.jsonl \
   --provider heuristic --notes "Public 2026 GenData scientific verification baseline"
+
+# Reproduce the old deterministic gold-evidence fixture explicitly
+python -m evals.run_eval --dataset evals/data/smoke.jsonl \
+  --context-mode gold --notes "Gold context plumbing baseline"
 ```
 
 Results are written to `outputs/evals/<timestamp>/`.
@@ -74,10 +78,10 @@ outputs/evals/<timestamp>/
 `outputs/evals/index.jsonl` — one summary row per run.
 `evals/results/CHANGELOG.md` — curated metrics changelog for resume/demo.
 
-The current Phase 1 runner uses gold evidence passages as deterministic paper
-context so the verifier can be evaluated without network calls. Its retrieval
-recall is therefore a context/evidence-ID plumbing check, not a claim about a
-production retriever. Phase 2 should replace that fixture with real retrieval.
+The default runner uses no injected gold evidence, so its results are an honest
+no-context baseline. `--context-mode gold` is available only as a deterministic
+plumbing fixture; its retrieval recall is not a claim about a production retriever.
+Real retrieval must be added before reporting production retrieval quality.
 
 ## Public dataset
 

@@ -1,4 +1,5 @@
 import pytest
+from pathlib import Path
 
 from src.writer.scaffold_writer import ScaffoldWriter
 
@@ -33,7 +34,7 @@ def test_fact_check_markdown_includes_passage_and_citation_status(tmp_path):
         [],
     )
 
-    markdown = (tmp_path / "fact_check_card.md").read_text(encoding="utf-8")
+    markdown = Path(result.fact_check_path).read_text(encoding="utf-8")
     assert "Passage evidence" in markdown
     assert "Exact passage" in markdown
     assert "supporting=1" in markdown

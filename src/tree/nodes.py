@@ -10,8 +10,6 @@ import textwrap
 import time
 from typing import Optional
 
-import requests
-
 from .state import (
     Claim,
     ClaimVerification,
@@ -21,47 +19,14 @@ from .state import (
     VerificationScore,
 )
 from .evidence import review_evidence, to_passage_evidence
-from src.retrieval.evidence import PassageRetriever
+from src.retrieval.evidence import HybridPassageRetriever
 from src.citations.resolver import CitationResolver
 from src.citations.generator import generate_citation_proposals
+from src.llm.gemini import call_gemini
+
+_call_gemini = call_gemini  # backwards-compatible test seam
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Gemini REST helper
-# ---------------------------------------------------------------------------
-
-_GEMINI_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    "gemini-1.5-flash:generateContent"
-)
-
-
-def _call_gemini(prompt: str, max_tokens: int = 1024) -> Optional[str]:
-    """
-    Call Gemini 1.5 Flash via REST. Returns text or None on failure.
-    Does NOT raise — callers fall back to heuristics on None.
-    """
-    api_key = os.getenv("GEMINI_API_KEY", "")
-    if not api_key or api_key.startswith("your_"):
-        return None
-
-    try:
-        resp = requests.post(
-            f"{_GEMINI_URL}?key={api_key}",
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.3},
-            },
-            timeout=30,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        return data["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception as exc:
-        logger.warning("Gemini call failed: %s", exc)
-        return None
-
 
 # ---------------------------------------------------------------------------
 # Heuristic helpers (offline fallbacks)
@@ -485,6 +450,23 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
     for claim in state.claims:
         v = _verify_claim(claim, state.papers, state.topic, state.passages)
         v.review_flags = review_evidence(v.evidence, claim=claim.text)
+        if v.verdict == "SUPPORTED" and not any(
+            item.direction == "supporting" for item in v.evidence
+        ):
+            if "missing_evidence" not in v.review_flags:
+                v.review_flags.append("missing_evidence")
+            v.verdict = "UNVERIFIABLE"
+            v.supported = False
+            v.confidence = min(v.confidence, 0.35)
+        if v.verdict == "SUPPORTED" and v.evidence and not all(
+            item.conditions.get("entailment_verified", False)
+            for item in v.evidence
+            if item.direction == "supporting"
+        ):
+            v.review_flags.append("entailment_unverified")
+            v.verdict = "UNVERIFIABLE"
+            v.supported = False
+            v.confidence = min(v.confidence, 0.35)
         if state.passages and ("missing_evidence" in v.review_flags or "conflicting_evidence" in v.review_flags or "condition_mismatch" in v.review_flags):
             v.verdict = "UNVERIFIABLE"
             v.supported = False
@@ -495,10 +477,23 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
             claim.claim_id, v.verdict, v.confidence,
         )
 
-    state.verifications = verifications
-    state.citation_proposals = generate_citation_proposals(state.verifications, state.papers)
     if state.resolve_citations:
-        state.citation_statuses = CitationResolver().resolve_papers(state.papers)
+        resolver = CitationResolver()
+        paper_by_id = {str(getattr(p, "paper_id", "")): p for p in state.papers}
+        statuses = {}
+        for verification in verifications:
+            for item in verification.evidence:
+                if item.direction != "supporting" or item.source_id in statuses:
+                    continue
+                paper = paper_by_id.get(item.source_id)
+                url = item.source_url or str(getattr(paper, "url", "") or "") if paper else item.source_url
+                statuses[item.source_id] = resolver.verify_quote(item.source_id, url, item.quote)
+        state.citation_statuses = list(statuses.values())
+    citation_statuses = {item.source_id: item for item in state.citation_statuses}
+    state.verifications = verifications
+    state.citation_proposals = generate_citation_proposals(
+        state.verifications, state.papers, citation_statuses=citation_statuses,
+    )
     return state
 
 
@@ -513,7 +508,7 @@ def _verify_claim(
     """
     retrieved_evidence = []
     if passages:
-        retrieved = PassageRetriever().retrieve(claim.text, passages, top_k=3)
+        retrieved = HybridPassageRetriever().retrieve(claim.text, passages, top_k=3)
         retrieved_evidence = to_passage_evidence(claim.text, retrieved)
 
     # Build a small context from papers whose titles are in the claim sources
@@ -523,6 +518,10 @@ def _verify_claim(
         relevant = _find_relevant_papers(claim.text, papers, top_k=3)
 
     context_lines = []
+    for item in retrieved_evidence:
+        context_lines.append(
+            f"- Evidence passage ({item.source_title}): {item.quote}"
+        )
     for p in relevant[:3]:
         abstract = getattr(p, "abstract", "")[:200]
         context_lines.append(f"- {getattr(p, 'title', '?')}: {abstract}")
@@ -556,6 +555,10 @@ def _verify_claim(
             if verdict not in ("SUPPORTED", "REFUTED", "UNVERIFIABLE"):
                 verdict = "UNVERIFIABLE"
             confidence = float(parsed.get("confidence", 0.5))
+            if verdict == "SUPPORTED":
+                for item in retrieved_evidence:
+                    if item.direction == "supporting":
+                        item.conditions["entailment_verified"] = True
             return ClaimVerification(
                 claim_id=claim.claim_id,
                 supported=verdict == "SUPPORTED",

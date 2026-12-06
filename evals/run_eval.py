@@ -93,9 +93,10 @@ def _run_single_claim(
     eval_claim: EvalClaim,
     provider: str,
     resolve_citations: bool = False,
+    context_mode: str = "none",
 ) -> Prediction:
     """Run the DocuCheck verifier on a single eval claim and return a Prediction."""
-    papers = _build_mock_papers(eval_claim)
+    papers = _build_mock_papers(eval_claim) if context_mode == "gold" else []
     tree_claim = Claim(
         claim_id=eval_claim.id,
         angle_id="eval",
@@ -107,7 +108,7 @@ def _run_single_claim(
         topic=eval_claim.domain,
         papers=papers,
         claims=[tree_claim],
-        passages=_build_mock_passages(eval_claim),
+        passages=_build_mock_passages(eval_claim) if context_mode == "gold" else [],
         resolve_citations=resolve_citations,
     )
 
@@ -159,6 +160,7 @@ def run_eval(
     provider: str = "heuristic",
     notes: str = "",
     resolve_citations: bool = False,
+    context_mode: str = "none",
 ) -> Path:
     """Run the full eval: load claims, predict, compute metrics, write outputs."""
     claims = load_eval_claims(dataset_path)
@@ -168,7 +170,9 @@ def run_eval(
     predictions: list[Prediction] = []
     for claim in claims:
         t0 = time.monotonic()
-        pred = _run_single_claim(claim, provider, resolve_citations=resolve_citations)
+        pred = _run_single_claim(
+            claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+        )
         elapsed = round((time.monotonic() - t0) * 1000)
         predictions.append(pred)
         logger.info(
@@ -199,7 +203,8 @@ def run_eval(
         thresholds={"confidence": 0.6},
         environment={
             "forced_heuristic": provider != "gemini",
-            "gold_evidence_as_context": True,
+            "context_mode": context_mode,
+            "gold_evidence_as_context": context_mode == "gold",
             "resolve_citations": resolve_citations,
         },
         notes=notes,
@@ -281,10 +286,16 @@ def main():
         "--resolve-citations", action="store_true",
         help="Perform bounded HTTP citation checks (network-enabled run)",
     )
+    parser.add_argument(
+        "--context-mode", choices=["none", "gold"], default="none",
+        help="Evaluation context: production-like empty context (default) or gold evidence fixture",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s — %(message)s")
-    out_dir = run_eval(args.dataset, args.provider, args.notes, args.resolve_citations)
+    out_dir = run_eval(
+        args.dataset, args.provider, args.notes, args.resolve_citations, args.context_mode,
+    )
     print(f"\n[OK] Eval complete. Results: {out_dir}")
 
 

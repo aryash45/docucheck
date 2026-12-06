@@ -44,6 +44,11 @@ def to_passage_evidence(
     for item in retrieved:
         chunk = item.chunk
         direction = classify_direction(claim, chunk.text, chunk.metadata)
+        conditions = dict(chunk.metadata)
+        # A retrieved chunk is not proof that the external citation source
+        # contains the same text. Only an explicit source-fetch step may set
+        # this flag to true.
+        conditions["quote_verified"] = bool(conditions.get("source_text_verified", False))
         evidence.append(PassageEvidence(
             evidence_id=f"{chunk.chunk_id}:evidence",
             source_id=chunk.document_id or "document",
@@ -56,7 +61,7 @@ def to_passage_evidence(
             page_end=chunk.page_end,
             char_start=chunk.char_start,
             char_end=chunk.char_end,
-            conditions=dict(chunk.metadata),
+            conditions=conditions,
         ))
     return evidence
 

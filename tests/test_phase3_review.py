@@ -61,6 +61,19 @@ def test_neutral_passage_forces_abstention(monkeypatch):
     assert state.verifications[0].verdict == "UNVERIFIABLE"
 
 
+def test_unverified_entailment_cannot_become_supported(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    paper = Paper("paper", "Paper", "The treatment reduces mortality.", [], 2026, 0, "test", "")
+    state = ResearchState(
+        papers=[paper],
+        claims=[Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])],
+        passages=[TextChunk("paper:chunk_0", "The treatment reduces mortality.", 0, 1, document_id="paper")],
+    )
+    fact_checker_node(state)
+    assert state.verifications[0].verdict == "UNVERIFIABLE"
+    assert "entailment_unverified" in state.verifications[0].review_flags
+
+
 def test_citation_contract_blocks_claim_without_evidence():
     verification = ClaimVerification(
         claim_id="claim",
@@ -124,7 +137,7 @@ def test_citation_generator_blocks_unsupported_claim():
     assert proposal.citation_text == ""
 
 
-def test_citation_generator_creates_apa_proposal_from_clean_evidence():
+def test_citation_generator_requires_independent_quote_check():
     evidence = _evidence("supporting")
     evidence.source_url = "https://example.org/paper"
     evidence.chunk_id = "paper:chunk_0"
@@ -139,12 +152,38 @@ def test_citation_generator_creates_apa_proposal_from_clean_evidence():
     )
     paper = Paper("paper", "Paper", "", ["Ada Lovelace"], 2024, 0, "test", "https://example.org/paper")
 
-    proposal = generate_citation_proposals([verification], [paper])[0]
+    proposal = generate_citation_proposals(
+        [verification], [paper], citation_statuses={"paper": "resolved"},
+    )[0]
+    assert proposal.status == CitationStatus.NEEDS_REVIEW
+    assert "exact source-text quote match" in proposal.reason
+
+
+def test_citation_generator_creates_apa_proposal_from_clean_evidence():
+    evidence = _evidence("supporting")
+    evidence.source_url = "https://example.org/paper"
+    evidence.chunk_id = "paper:chunk_0"
+    evidence.conditions["quote_verified"] = True
+    verification = ClaimVerification(
+        claim_id="claim",
+        supported=True,
+        confidence=0.9,
+        supporting_sources=["Paper"],
+        contradicting_sources=[],
+        verdict="SUPPORTED",
+        evidence=[evidence],
+    )
+    paper = Paper("paper", "Paper", "", ["Ada Lovelace"], 2024, 0, "test", "https://example.org/paper")
+
+    proposal = generate_citation_proposals(
+        [verification], [paper], citation_statuses={"paper": "resolved"},
+    )[0]
     assert proposal.status == CitationStatus.VERIFIED
     assert proposal.citation_text == "(Lovelace, 2024)"
     assert proposal.quote == "Exact passage"
     assert verification.citation_status == CitationStatus.VERIFIED
     assert "Paper" in proposal.bibliography_entry
+    assert "Lovelace, A." in proposal.bibliography_entry
 
 
 def test_fact_checker_exposes_citation_proposals(monkeypatch):

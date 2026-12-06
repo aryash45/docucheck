@@ -43,13 +43,6 @@ except ImportError:
     _HAVE_DOCX = False
     logger.warning("python-docx not installed — .docx parsing disabled")
 
-try:
-    import chardet
-    _HAVE_CHARDET = True
-except ImportError:
-    _HAVE_CHARDET = False
-
-
 # ---------------------------------------------------------------------------
 # Return type
 # ---------------------------------------------------------------------------
@@ -96,6 +89,16 @@ class DocumentParser:
         print(doc.title, doc.word_count)
     """
 
+    def __init__(
+        self,
+        max_bytes: int = 25 * 1024 * 1024,
+        max_pages: int = 200,
+        max_text_chars: int = 2_000_000,
+    ):
+        self.max_bytes = max_bytes
+        self.max_pages = max_pages
+        self.max_text_chars = max_text_chars
+
     def parse(self, path: str | Path) -> ParsedDocument:
         path = Path(path)
         ext = path.suffix.lower()
@@ -107,6 +110,17 @@ class DocumentParser:
                 warnings=[f"File not found: {path}"],
             )
 
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            return ParsedDocument(text="", source_path=str(path), warnings=[f"File stat failed: {exc}"])
+        if size > self.max_bytes:
+            return ParsedDocument(
+                text="",
+                source_path=str(path),
+                warnings=[f"File exceeds {self.max_bytes} byte limit"],
+            )
+
         logger.info("DocumentParser: parsing %s (%s)", path.name, ext)
 
         if ext == ".pdf":
@@ -116,7 +130,11 @@ class DocumentParser:
         elif ext in (".txt", ".md", ".rst", ".tex"):
             return self._parse_text(path)
         else:
-            return self._parse_binary_fallback(path)
+            return ParsedDocument(
+                text="",
+                source_path=str(path),
+                warnings=[f"Unsupported file type: {ext or '<none>'}"],
+            )
 
     # ------------------------------------------------------------------
     # PDF
@@ -131,6 +149,13 @@ class DocumentParser:
             )
         try:
             doc = fitz.open(str(path))
+            if len(doc) > self.max_pages:
+                doc.close()
+                return ParsedDocument(
+                    text="",
+                    source_path=str(path),
+                    warnings=[f"PDF exceeds {self.max_pages} page limit"],
+                )
             pages: list[str] = []
             for page in doc:
                 text = page.get_text("text")  # type: ignore[attr-defined]
@@ -138,6 +163,13 @@ class DocumentParser:
             doc.close()
 
             full_text = "\n\n".join(p for p in pages if p)
+            if len(full_text) > self.max_text_chars:
+                return ParsedDocument(
+                    text="",
+                    source_path=str(path),
+                    page_count=len(pages),
+                    warnings=[f"Extracted text exceeds {self.max_text_chars} character limit"],
+                )
             title = _extract_title(pages[0] if pages else "", path.stem)
 
             return ParsedDocument(
@@ -186,6 +218,12 @@ class DocumentParser:
                         paragraphs.append(row_text)
 
             full_text = "\n\n".join(paragraphs)
+            if len(full_text) > self.max_text_chars:
+                return ParsedDocument(
+                    text="",
+                    source_path=str(path),
+                    warnings=[f"Extracted text exceeds {self.max_text_chars} character limit"],
+                )
             title = _extract_title(paragraphs[0] if paragraphs else "", path.stem)
 
             return ParsedDocument(
@@ -211,6 +249,12 @@ class DocumentParser:
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
             normalised = _normalise(text)
+            if len(normalised) > self.max_text_chars:
+                return ParsedDocument(
+                    text="",
+                    source_path=str(path),
+                    warnings=[f"Extracted text exceeds {self.max_text_chars} character limit"],
+                )
             first_line = next((l for l in normalised.splitlines() if l.strip()), path.stem)
             title = first_line.strip().lstrip("#").strip()[:120]
             return ParsedDocument(
@@ -227,32 +271,6 @@ class DocumentParser:
                 warnings=[f"Text parse error: {exc}"],
             )
 
-    # ------------------------------------------------------------------
-    # Unknown binary fallback
-    # ------------------------------------------------------------------
-
-    def _parse_binary_fallback(self, path: Path) -> ParsedDocument:
-        """Attempt chardet encoding detection and read as text."""
-        raw = path.read_bytes()
-        encoding = "utf-8"
-        if _HAVE_CHARDET:
-            detected = chardet.detect(raw)
-            encoding = detected.get("encoding") or "utf-8"
-        try:
-            text = raw.decode(encoding, errors="replace")
-            normalised = _normalise(text)
-            return ParsedDocument(
-                text=normalised,
-                title=path.stem,
-                source_path=str(path),
-                warnings=[f"Unknown extension '{path.suffix}'; decoded as {encoding}"],
-            )
-        except Exception as exc:
-            return ParsedDocument(
-                text="",
-                source_path=str(path),
-                warnings=[f"Binary fallback failed: {exc}"],
-            )
 
 
 # ---------------------------------------------------------------------------

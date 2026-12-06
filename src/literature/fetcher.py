@@ -139,6 +139,9 @@ class OpenAlexFetcher:
 class FAISSCache:
     """Local FAISS cache for paper embeddings — avoids re-embedding on repeat runs."""
 
+    CACHE_VERSION = 1
+    EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+
     def __init__(self, cache_dir: str = "cache/faiss"):
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -147,7 +150,7 @@ class FAISSCache:
     def _get_embedder(self):
         if self._embedder is None:
             from sentence_transformers import SentenceTransformer
-            self._embedder = SentenceTransformer("all-MiniLM-L6-v2")
+            self._embedder = SentenceTransformer(self.EMBEDDING_MODEL)
         return self._embedder
 
     def _cache_key(self, query: str) -> str:
@@ -159,6 +162,13 @@ class FAISSCache:
         if meta_path.exists():
             with open(meta_path) as f:
                 data = json.load(f)
+            index_path = self.cache_dir / f"{key}.index"
+            if (
+                data.get("cache_version") != self.CACHE_VERSION
+                or data.get("embedding_model") != self.EMBEDDING_MODEL
+                or not index_path.exists()
+            ):
+                return None
             logger.info(f"FAISS cache hit for '{query}'")
             return [Paper(**p) for p in data["papers"]]
         return None
@@ -182,12 +192,23 @@ class FAISSCache:
         index.add(embeddings)
 
         # Save index
-        faiss.write_index(index, str(self.cache_dir / f"{key}.index"))
+        index_path = self.cache_dir / f"{key}.index"
+        temp_index = index_path.with_suffix(".tmp.index")
+        faiss.write_index(index, str(temp_index))
+        temp_index.replace(index_path)
 
         # Save metadata
-        meta = {"query": query, "papers": [asdict(p) for p in papers]}
-        with open(self.cache_dir / f"{key}_meta.json", "w") as f:
+        meta = {
+            "cache_version": self.CACHE_VERSION,
+            "embedding_model": self.EMBEDDING_MODEL,
+            "query": query,
+            "papers": [asdict(p) for p in papers],
+        }
+        meta_path = self.cache_dir / f"{key}_meta.json"
+        temp_meta = meta_path.with_suffix(".tmp")
+        with open(temp_meta, "w") as f:
             json.dump(meta, f, indent=2)
+        temp_meta.replace(meta_path)
 
         logger.info(f"Cached {len(papers)} papers + FAISS index for '{query}'")
 
@@ -198,7 +219,7 @@ class FAISSCache:
         index_path = self.cache_dir / f"{key}.index"
         meta_path = self.cache_dir / f"{key}_meta.json"
 
-        if not index_path.exists():
+        if not index_path.exists() or not meta_path.exists():
             return []
 
         index = faiss.read_index(str(index_path))

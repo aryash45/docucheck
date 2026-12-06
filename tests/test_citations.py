@@ -37,3 +37,24 @@ def test_resolver_converts_http_failure_to_status():
     ).resolve("paper_1", "https://example.test/nope")
     assert status.status == "unresolved"
     assert status.http_status == 404
+
+
+def test_resolver_verifies_quote():
+    class Response:
+        status_code = 200
+        url = "https://example.test/paper"
+        text = "The exact evidence passage appears here."
+
+        def raise_for_status(self):
+            return None
+
+    response = Response()
+    resolver = CitationResolver(
+        request_fn=lambda *_args, **_kwargs: response,
+        get_fn=lambda *_args, **_kwargs: response,
+    )
+    status = resolver.verify_quote(
+        "paper", "https://example.test/paper", "exact evidence passage",
+    )
+    assert status.status == "resolved"
+    assert status.quote_verified is True

@@ -19,6 +19,7 @@ class CitationStatus:
     final_url: str = ""
     reason: str = ""
     checked_at: str = ""
+    quote_verified: bool = False
 
 
 class CitationResolver:
@@ -28,9 +29,11 @@ class CitationResolver:
         self,
         timeout_seconds: float = 8.0,
         request_fn: Callable[..., Any] | None = None,
+        get_fn: Callable[..., Any] | None = None,
     ):
         self.timeout_seconds = timeout_seconds
         self.request_fn = request_fn or requests.head
+        self.get_fn = get_fn or requests.get
 
     def resolve(self, source_id: str, url: str) -> CitationStatus:
         checked_at = datetime.now(timezone.utc).isoformat()
@@ -73,3 +76,28 @@ class CitationResolver:
                 str(getattr(paper, "url", "") or ""),
             ))
         return statuses
+
+    def verify_quote(self, source_id: str, url: str, quote: str) -> CitationStatus:
+        """Fetch a source and verify that the quoted passage is present."""
+        base = self.resolve(source_id, url)
+        if base.status != "resolved" or not quote.strip():
+            return base
+        try:
+            response = self.get_fn(
+                base.final_url or url,
+                allow_redirects=True,
+                timeout=self.timeout_seconds,
+                headers={"User-Agent": "DocuCheck/phase2"},
+            )
+            response.raise_for_status()
+            body = " ".join(response.text.split())
+            normalized_quote = " ".join(quote.split())
+            base.quote_verified = normalized_quote in body
+            if not base.quote_verified:
+                base.status = "unresolved"
+                base.reason = "Quote not found in source response"
+            return base
+        except Exception as exc:
+            base.status = "unresolved"
+            base.reason = str(exc)[:200]
+            return base
