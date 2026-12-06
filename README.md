@@ -3,7 +3,7 @@
 > **Python research graph for evidence-aware document claim extraction and fact-checking**
 
 [![Python Version](https://img.shields.io/badge/Python-3.11%2B-blue.svg?style=for-the-badge&logo=python)](https://python.org)
-[![Tests](https://img.shields.io/badge/tests-local%20suite-66%20passed-2ea44f.svg?style=for-the-badge&logo=pytest)](tests)
+[![Tests](https://img.shields.io/badge/tests-local%20suite-78%20passed-2ea44f.svg?style=for-the-badge&logo=pytest)](tests)
 
 ---
 
@@ -23,6 +23,10 @@ The current implementation provides:
 
 DocuCheck is currently a local Python pipeline. It does not yet provide a web UI, hosted API, automatic citation insertion, bibliography generation, or a production-safe multi-user service.
 
+### Project instructions and roadmap
+
+Future coding sessions should read [AGENTS.md](AGENTS.md) first. The maintained project documents are [Product Vision](docs/PRODUCT_VISION.md), [Roadmap](docs/ROADMAP.md), [Architecture](docs/ARCHITECTURE.md), [Feature Preservation](docs/FEATURE_PRESERVATION.md), and the [Engineering Log](docs/ENGINEERING_LOG.md). [docs/PLAN.md](docs/PLAN.md) is retained as detailed historical implementation and evaluation context.
+
 ### Operational Modes
 
 1. **Research Scaffold** — Generate a research framework from a topic and literature corpus.
@@ -31,14 +35,14 @@ DocuCheck is currently a local Python pipeline. It does not yet provide a web UI
 
 ### Citation safety contract
 
-The current citation contract is a safety boundary for the planned citation generator:
+The current citation contract is a safety boundary for citation proposals:
 
 - A claim must have a `SUPPORTED` verdict and evidence before it is citation-eligible.
 - Evidence must include a non-empty source and quote, with no review flags.
 - Claims without sufficient evidence remain `needs_review` and cannot receive an automatic citation.
 - Citation status values are `verified`, `needs_review`, `rejected`, and `failed`.
 
-Automatic citation insertion and bibliography formatting are planned next; this release does not claim to generate citations yet.
+The current structured output can produce provenance-backed citation proposals and bibliography entries where the contract is satisfied. Automatic manuscript insertion, full style coverage, and DOCX export remain planned; this release does not silently modify uploaded manuscripts.
 
 ---
 

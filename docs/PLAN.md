@@ -3,6 +3,10 @@
 Date: 2026-10-22  
 Scope: planning only. Primary wedge is Mode 3: fact-check an uploaded document with claim-by-claim verdicts, cited passage evidence, and an audit trail. Mode 1 scaffold generation remains secondary.
 
+## Documentation authority
+
+`AGENTS.md` is the permanent instruction source for future coding-agent sessions. The current product vision, phased roadmap, architecture, feature-preservation contract, and engineering history live in `docs/PRODUCT_VISION.md`, `docs/ROADMAP.md`, `docs/ARCHITECTURE.md`, `docs/FEATURE_PRESERVATION.md`, and `docs/ENGINEERING_LOG.md`. This file is retained as detailed historical planning and evaluation context; older findings must be checked against the current code before being treated as open issues or completion claims.
+
 ## Executive direction
 
 DocuCheck should become a narrow, credible document fact-checking tool before it becomes a general research agent. The near-term product user should be someone who already has a document or draft and wants to know: "Which claims are supported, contradicted, or unverifiable, and what exact passage proves that?" The strongest resume story will come from measured verification quality, citation integrity, and honest abstention, not from a broad UI or inflated agent claims.

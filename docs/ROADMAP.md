@@ -1,0 +1,53 @@
+# DocuCheck Roadmap
+
+`AGENTS.md` is the permanent engineering directive. This file is the canonical phased roadmap. `docs/PLAN.md` remains a detailed historical implementation and evaluation record; it is not a substitute for current status.
+
+## Phase 0 — Repository audit and baseline
+
+Status: established and being maintained.
+
+- Inventory the repository, existing functionality, architecture, tests, security concerns, and technical debt.
+- Verify evaluation modes, especially whether gold evidence is supplied to verification.
+- Maintain the persistent documentation set and feature-preservation checklist.
+- Record actual test and evaluation results; never present oracle-assisted results as independent retrieval performance.
+
+Current baseline recorded during this documentation pass: `78 passed, 4 deselected, 5 warnings` on the existing test suite. The working tree also contains prior uncommitted audit-fix changes; they are intentionally preserved and are not part of this documentation-only task.
+
+## Phase 1 — Research engine reliability
+
+Priority: next engineering focus.
+
+Strengthen claim extraction, independent academic retrieval, hybrid ranking where measured useful, passage-level attribution, support/contradiction handling, condition-aware comparisons, abstention, citation eligibility, and structured errors.
+
+Evaluate separately:
+
+- Claim extraction quality.
+- Retrieval quality using Recall@K, MRR, and nDCG where appropriate.
+- Verification precision, recall, F1, confidently-wrong rate, abstention quality, and evidence-direction accuracy.
+- End-to-end manuscript audit quality.
+
+The next high-value reliability task is source-backed quote/entailment verification paired with retrieval-blind evaluation. It must be implemented only after its data contract and regression tests are defined.
+
+## Phase 2 — Document intelligence
+
+Build structured document representation, stable block IDs, paragraph/section and table-aware parsing, versioning, content hashes, stable claim-to-document anchors, page/character metadata, and anchor recovery. DOCX is the primary editable format; PDF auditing remains supported without attempting complex PDF editing initially.
+
+## Phase 3 — Manuscript auditing workspace
+
+Provide upload, extracted-claim review, manuscript navigation, audit findings, supporting and contradicting evidence, explanations, citation-gap review, source metadata, and unresolved/resolved finding tracking. Prioritize clarity over visual complexity.
+
+## Phase 4 — Citation completion
+
+After the research and document foundations are reliable, add evidence-backed citation selection, approved citation insertion, style formatting, bibliography generation, duplicate-reference detection, citation-to-claim validation, and DOCX export. Author approval is required before modifying a manuscript.
+
+## Phase 5 — Correction and re-verification
+
+Add evidence-backed correction suggestions, before/after comparison, accept/reject/edit actions, re-verification, revision history, and export while preserving the author’s intended meaning.
+
+## Explicit non-priorities
+
+Do not add generic chat, unnecessary multi-agent orchestration, plagiarism checking, humanizing, generic essay writing, social/collaboration infrastructure, unnecessary microservices, dozens of LLM integrations, decorative dashboards, or feature-count additions without strong evidence of product or engineering value.
+
+## Execution rules
+
+Work in small, coherent, reviewable increments. Every feature needs a measurable reason, tests, documentation updates, and regression review. Do not jump to later phases because they are more visible, and do not claim completion from documentation alone.
