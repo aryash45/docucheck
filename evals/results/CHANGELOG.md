@@ -21,3 +21,10 @@ Curated record of eval runs for resume/demo. Only measured values after the harn
 | 2026-11-22 | a43f2da | scifact_dev.jsonl | heuristic | Phase 3 condition-aware baseline | 0.7200 | 0.5876 | 0.0600 | 0.4867 | retrieval_recall=0.9753 (188 claims) |
 | 2026-11-24 | c909d4b | gendata_2026.jsonl | heuristic | Structured evidence calibration | 0.6800 | 0.4781 | 0.0000 | 0.7000 | retrieval_recall=0.98 (150 claims) |
 | 2026-11-24 | c909d4b | scifact_dev.jsonl | heuristic | Structured evidence calibration | 0.7200 | 0.5876 | 0.0600 | 0.4867 | retrieval_recall=0.9753 (188 claims) |
+| 2026-12-06 | daab580 | gendata_2026.jsonl | heuristic | Fresh current-main GenData 2026 evaluation | 0.4200 | 0.1972 | 0.0000 | 1.0000 | retrieval_recall=0.0 (150 claims) |
+| 2026-12-06 | daab580 | scifact_dev.jsonl | heuristic | Fresh current-main SciFact dev evaluation | 0.3733 | 0.1812 | 0.0000 | 1.0000 | retrieval_recall=0.0 (188 claims) |
+| 2026-12-06 | daab580 | gendata_2026.jsonl | heuristic | Fresh current-main GenData 2026 gold-context lexical comparison | 0.4200 | 0.1972 | 0.0000 | 1.0000 | retrieval_recall=0.98 (150 claims) |
+| 2026-12-06 | daab580 | scifact_dev.jsonl | heuristic | Fresh current-main SciFact dev gold-context lexical comparison | 0.3933 | 0.2393 | 0.0000 | 0.9600 | retrieval_recall=0.9753 (188 claims) |
+| 2026-12-09 | b7b8ea1 | gendata_2026.jsonl | heuristic | Fresh post-quote-gate GenData no-context evaluation | 0.4200 | 0.1972 | 0.0000 | 1.0000 | retrieval_recall=0.0 (150 claims) |
+| 2026-12-09 | b7b8ea1 | scifact_dev.jsonl | heuristic | Fresh post-quote-gate SciFact no-context evaluation | 0.3733 | 0.1812 | 0.0000 | 1.0000 | retrieval_recall=0.0 (188 claims) |
+| 2026-12-09 | b7b8ea1 | smoke.jsonl | heuristic | OpenAlex-first independent retrieval smoke | 0.1333 | 0.1143 | 0.1333 | 0.8000 | retrieval_recall=0.0 (13 claims) |

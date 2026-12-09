@@ -115,6 +115,22 @@ Important evaluations must be reproducible. Record model versions, retrieval set
 
 Prefer understandable, modular architecture over unnecessary abstraction, microservices or agent complexity. Use agents only when they provide a measurable benefit.
 
+## Strategic alignment gate
+
+Before implementing any feature or making an architectural change, evaluate it against DocuCheck’s product vision. Ask:
+
+1. Does this improve research evidence quality?
+2. Does this improve manuscript auditing?
+3. Does this improve researcher usability?
+4. Does this improve system reliability or measurable engineering quality?
+5. Is this the highest-priority task in the current roadmap?
+
+If a proposed feature does not meaningfully contribute to these objectives, do not implement it merely because it is technically interesting.
+
+Do not independently redefine the product, introduce unrelated functionality, or change the development roadmap without explaining the reasoning. Preserve the existing research engine and its functionality.
+
+Use the historical evaluation baseline at commit `c909d4b` as a reference point. Verify its evaluation methodology before interpreting its retrieval metrics, and never overwrite historical benchmark results.
+
 ## 5. Development roadmap
 
 Follow this order. Do not jump ahead because a later feature seems exciting.
@@ -262,6 +278,8 @@ For every session:
 10. Update architecture and progress documentation.
 11. Record completed work and remaining tasks.
 12. Continue with the next logical task when safe and in scope.
+
+At the end of every session, check that the implementation still aligns with the product vision and update the persistent project documentation when the state, decisions, results, or priorities changed.
 
 Do not stop after producing a plan when implementation can safely proceed. Do not ask for approval for every minor technical decision.
 

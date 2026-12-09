@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from evals.schema import EvalClaim, EvalConfig, EvalRunSummary, Prediction, load_eval_claims
 from evals.metrics import compute_metrics
-from src.literature.fetcher import Paper
+from src.literature.fetcher import LiteraturePipeline, Paper
 from src.ingestion.chunker import TextChunk
 from src.tree.state import Claim, ResearchState
 from src.tree.nodes import fact_checker_node
@@ -89,14 +89,55 @@ def _build_mock_passages(claim: EvalClaim) -> list[TextChunk]:
     return passages
 
 
+def _build_retrieved_context(
+    claim: EvalClaim,
+    literature_pipeline: LiteraturePipeline,
+    retrieval_source: str = "openalex",
+) -> tuple[list[Paper], list[TextChunk]]:
+    """Fetch independent paper context and expose abstracts as passages."""
+    if retrieval_source == "openalex":
+        papers = literature_pipeline.oa.search(claim.claim, limit=5)
+    else:
+        papers = literature_pipeline.fetch(
+            claim.claim, limit_per_source=5, cache_results=False,
+        )
+    passages = [
+        TextChunk(
+            chunk_id=f"{paper.paper_id}:abstract",
+            text=paper.abstract,
+            sentence_start=0,
+            sentence_end=1,
+            document_id=paper.paper_id,
+            char_start=0,
+            char_end=len(paper.abstract),
+            metadata={"retrieval_source": paper.source},
+        )
+        for paper in papers
+        if paper.abstract.strip()
+    ]
+    return papers, passages
+
+
 def _run_single_claim(
     eval_claim: EvalClaim,
     provider: str,
     resolve_citations: bool = False,
     context_mode: str = "none",
+    literature_pipeline: LiteraturePipeline | None = None,
+    retrieval_source: str = "openalex",
 ) -> Prediction:
     """Run the DocuCheck verifier on a single eval claim and return a Prediction."""
-    papers = _build_mock_papers(eval_claim) if context_mode == "gold" else []
+    if context_mode == "gold":
+        papers = _build_mock_papers(eval_claim)
+        passages = _build_mock_passages(eval_claim)
+    elif context_mode == "independent":
+        pipeline = literature_pipeline or LiteraturePipeline()
+        papers, passages = _build_retrieved_context(
+            eval_claim, pipeline, retrieval_source=retrieval_source,
+        )
+    else:
+        papers = []
+        passages = []
     tree_claim = Claim(
         claim_id=eval_claim.id,
         angle_id="eval",
@@ -108,7 +149,7 @@ def _run_single_claim(
         topic=eval_claim.domain,
         papers=papers,
         claims=[tree_claim],
-        passages=_build_mock_passages(eval_claim) if context_mode == "gold" else [],
+        passages=passages,
         resolve_citations=resolve_citations,
     )
 
@@ -136,6 +177,11 @@ def _run_single_claim(
         citation_statuses = {
             status.source_id: status.status for status in state.citation_statuses
         }
+        quote_verification = {
+            status.source_id: status.quote_verified
+            for status in state.citation_statuses
+            if status.status in {"resolved", "unresolved", "invalid"}
+        }
         return Prediction(
             claim_id=eval_claim.id,
             predicted_label=v.verdict,
@@ -143,6 +189,7 @@ def _run_single_claim(
             evidence_ids=evidence_ids,
             evidence_directions=evidence_directions,
             citation_statuses=citation_statuses,
+            quote_verification=quote_verification,
             fallback_used=(provider != "gemini"),
         )
 
@@ -161,17 +208,22 @@ def run_eval(
     notes: str = "",
     resolve_citations: bool = False,
     context_mode: str = "none",
+    retrieval_source: str = "openalex",
 ) -> Path:
     """Run the full eval: load claims, predict, compute metrics, write outputs."""
     claims = load_eval_claims(dataset_path)
     logger.info("Loaded %d eval claims from %s", len(claims), dataset_path)
+
+    literature_pipeline = LiteraturePipeline() if context_mode == "independent" else None
 
     # Run predictions
     predictions: list[Prediction] = []
     for claim in claims:
         t0 = time.monotonic()
         pred = _run_single_claim(
-            claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+        claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+        literature_pipeline=literature_pipeline,
+        retrieval_source=retrieval_source,
         )
         elapsed = round((time.monotonic() - t0) * 1000)
         predictions.append(pred)
@@ -205,7 +257,9 @@ def run_eval(
             "forced_heuristic": provider != "gemini",
             "context_mode": context_mode,
             "gold_evidence_as_context": context_mode == "gold",
+            "independent_retrieval": context_mode == "independent",
             "resolve_citations": resolve_citations,
+            "retrieval_source": retrieval_source,
         },
         notes=notes,
     )
@@ -234,6 +288,7 @@ def run_eval(
         retrieval_recall_at_k=metrics.retrieval_recall_at_k,
         evidence_direction_accuracy=metrics.evidence_direction_accuracy,
         citation_link_resolution_rate=metrics.citation_link_resolution_rate,
+        quote_verification_rate=metrics.quote_verification_rate,
         notes=notes,
     )
     with index_path.open("a", encoding="utf-8") as f:
@@ -287,14 +342,19 @@ def main():
         help="Perform bounded HTTP citation checks (network-enabled run)",
     )
     parser.add_argument(
-        "--context-mode", choices=["none", "gold"], default="none",
-        help="Evaluation context: production-like empty context (default) or gold evidence fixture",
+        "--context-mode", choices=["none", "gold", "independent"], default="none",
+        help="Evaluation context: empty, gold fixture, or live independent retrieval",
+    )
+    parser.add_argument(
+        "--retrieval-source", choices=["openalex", "combined"], default="openalex",
+        help="Independent retrieval source: OpenAlex only or existing combined pipeline",
     )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s — %(message)s")
     out_dir = run_eval(
         args.dataset, args.provider, args.notes, args.resolve_citations, args.context_mode,
+        args.retrieval_source,
     )
     print(f"\n[OK] Eval complete. Results: {out_dir}")
 

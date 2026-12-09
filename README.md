@@ -7,7 +7,7 @@
 Research claims deserve more than plausible citations. DocuCheck is a local Python research pipeline that connects manuscript claims to traceable academic evidence, helping researchers inspect support, contradiction, uncertainty, and citation readiness.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Local tests](https://img.shields.io/badge/local%20tests-78%20passed-2ea44f?logo=pytest&logoColor=white)](tests/)
+[![Local tests](https://img.shields.io/badge/local%20tests-81%20passed-2ea44f?logo=pytest&logoColor=white)](tests/)
 [![Repository](https://img.shields.io/badge/repository-aryash45%2Fdocucheck-181717?logo=github&logoColor=white)](https://github.com/aryash45/docucheck)
 
 </div>
@@ -185,7 +185,7 @@ print(ScaffoldWriter(output_dir="outputs").write(evidence_map, papers).summary()
 
 ## Evaluation and benchmarks
 
-The deterministic evaluation harness defaults to context_mode=none, so it does not inject gold evidence. context_mode=gold is an oracle-assisted plumbing fixture and must not be treated as independent retrieval performance.
+The deterministic evaluation harness defaults to `context_mode=none`, an empty-context abstention baseline. `context_mode=gold` is an oracle-assisted plumbing fixture and must not be treated as independent retrieval performance. `context_mode=independent` uses OpenAlex by default with the claim text as the query; `--retrieval-source combined` exercises the existing Semantic Scholar/OpenAlex pipeline. With `--resolve-citations`, the harness also records URL resolution and exact quote-verification rates.
 
 ### Latest current-main run
 
@@ -207,14 +207,22 @@ The historical results are preserved in evals/results/CHANGELOG.md, but are not 
 | GenData 2026 | 68.00% | 47.81% | 0.00% | 70.00% | 98.00% |
 | SciFact dev | 72.00% | 58.76% | 6.00% | 48.67% | 97.53% |
 
-Those retrieval numbers measure retrieval from an oracle-provided evidence pool, not independent discovery from the claim. Independent retrieval evaluation remains a Phase 1 gap.
+Those retrieval numbers measure retrieval from an oracle-provided evidence pool, not independent discovery from the claim. The OpenAlex-first independent path is now available for bounded smoke evaluation; its results should be interpreted separately because provider coverage and full-text access remain limited.
 
 ~~~bash
 python -m evals.run_eval --dataset evals/data/public/gendata_2026.jsonl --provider heuristic
 python -m evals.run_eval --dataset evals/data/public/scifact_dev.jsonl --provider heuristic
+
+# Independent provider-backed retrieval evaluation
+python -m evals.run_eval --dataset evals/data/public/scifact_dev.jsonl --provider heuristic --context-mode independent --retrieval-source openalex --resolve-citations
 ~~~
 
 Results are written to outputs/evals/<timestamp>/; curated history is in evals/results/CHANGELOG.md.
+
+The first OpenAlex-first smoke run on 2026-12-09 scored 13.33% accuracy and
+11.43% macro-F1 across 15 claims, with 80.00% abstention, 55.56% URL
+resolution, and 55.56% exact quote verification. This is a diagnostic smoke
+result, not a production-quality benchmark.
 
 ## Example evidence shape
 
@@ -250,8 +258,8 @@ Runtime records also include confidence, review flags, citation status, and prov
 
 ### In progress / highest-priority reliability work
 
-- Independent retrieval in the evaluation path.
 - Source-backed quote and entailment verification.
+- Independent retrieval evaluation against reachable provider context.
 - Separate retrieval, verification, and end-to-end audit measurements.
 - Calibration that improves coverage without converting abstention into unsupported confidence.
 
@@ -287,7 +295,7 @@ python -m pytest tests/test_tree.py
 python -m pytest -m integration
 ~~~
 
-The latest recorded local baseline is 78 passed, 4 deselected, 5 warnings. This is a local snapshot, not hosted CI status.
+The latest recorded local baseline is 81 passed, 4 deselected, 5 warnings. This is a local snapshot, not hosted CI status.
 
 ## Contributing
 

@@ -41,6 +41,8 @@ class EvalMetrics:
     evidence_direction_items: int = 0
     citation_link_resolution_rate: float | None = None
     citation_links_checked: int = 0
+    quote_verification_rate: float | None = None
+    quotes_checked: int = 0
     num_claims: int = 0
     num_correct: int = 0
     num_confidently_wrong: int = 0
@@ -169,6 +171,16 @@ def compute_metrics(
         if checked_statuses else None
     )
 
+    quote_checks = [
+        verified
+        for pred in predictions
+        for verified in pred.quote_verification.values()
+    ]
+    quote_verification_rate = (
+        round(sum(quote_checks) / len(quote_checks), 4)
+        if quote_checks else None
+    )
+
     return EvalMetrics(
         accuracy=round(_safe_div(correct, n), 4),
         per_class=per_class,
@@ -181,6 +193,8 @@ def compute_metrics(
         evidence_direction_items=direction_items,
         citation_link_resolution_rate=citation_resolution,
         citation_links_checked=len(checked_statuses),
+        quote_verification_rate=quote_verification_rate,
+        quotes_checked=len(quote_checks),
         num_claims=n,
         num_correct=correct,
         num_confidently_wrong=confidently_wrong,

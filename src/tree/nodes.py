@@ -458,7 +458,7 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
             v.verdict = "UNVERIFIABLE"
             v.supported = False
             v.confidence = min(v.confidence, 0.35)
-        if v.verdict == "SUPPORTED" and v.evidence and not all(
+        if v.verdict == "SUPPORTED" and v.evidence and not state.resolve_citations and not all(
             item.conditions.get("entailment_verified", False)
             for item in v.evidence
             if item.direction == "supporting"
@@ -488,6 +488,22 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
                 paper = paper_by_id.get(item.source_id)
                 url = item.source_url or str(getattr(paper, "url", "") or "") if paper else item.source_url
                 statuses[item.source_id] = resolver.verify_quote(item.source_id, url, item.quote)
+        for verification in verifications:
+            for item in verification.evidence:
+                if item.direction != "supporting":
+                    continue
+                status = statuses.get(item.source_id)
+                item.conditions["quote_verified"] = bool(
+                    status is not None and status.quote_verified
+                )
+                if item.conditions["quote_verified"]:
+                    item.conditions["entailment_verified"] = True
+                    continue
+                if "quote_unverified" not in verification.review_flags:
+                    verification.review_flags.append("quote_unverified")
+                verification.verdict = "UNVERIFIABLE"
+                verification.supported = False
+                verification.confidence = min(verification.confidence, 0.35)
         state.citation_statuses = list(statuses.values())
     citation_statuses = {item.source_id: item for item in state.citation_statuses}
     state.verifications = verifications

@@ -15,6 +15,7 @@ from pathlib import Path
 from evals.schema import EvalClaim, GoldEvidence, Prediction, load_eval_claims
 from evals.metrics import compute_metrics, LABELS
 from evals.run_eval import _run_single_claim
+from src.literature.fetcher import Paper
 
 
 def test_eval_claim_from_dict_does_not_mutate_input():
@@ -127,6 +128,28 @@ def test_compute_metrics_direction_and_citation_rates():
     assert metrics.citation_links_checked == 1
 
 
+def test_compute_metrics_quote_verification_rate():
+    claims = [
+        EvalClaim(id="c1", domain="x", document_id="d1", claim="c1", gold_label="supported"),
+        EvalClaim(id="c2", domain="x", document_id="d1", claim="c2", gold_label="supported"),
+    ]
+    predictions = [
+        Prediction(
+            claim_id="c1", predicted_label="SUPPORTED", confidence=0.8,
+            quote_verification={"src_a": True},
+        ),
+        Prediction(
+            claim_id="c2", predicted_label="UNVERIFIABLE", confidence=0.2,
+            quote_verification={"src_b": False},
+        ),
+    ]
+
+    metrics = compute_metrics(claims, predictions)
+
+    assert metrics.quote_verification_rate == 0.5
+    assert metrics.quotes_checked == 2
+
+
 def test_run_eval_env_var_safety():
     # If GEMINI_API_KEY was not in os.environ, running a heuristic prediction
     # should NOT leave an empty string in os.environ
@@ -144,3 +167,69 @@ def test_run_eval_env_var_safety():
         assert os.environ.get("GEMINI_API_KEY") == "original_secret_key"
     finally:
         os.environ.pop("GEMINI_API_KEY", None)
+
+
+def test_independent_context_uses_retrieved_papers_not_gold_evidence(monkeypatch):
+    class FakeOpenAlex:
+        def __init__(self):
+            self.queries = []
+
+        def search(self, query, limit=5):
+            self.queries.append(query)
+            return [Paper(
+                paper_id="openalex-paper",
+                title="OpenAlex paper",
+                abstract="The treatment reduces mortality in the study population.",
+                authors=[], year=2024, citation_count=1,
+                source="openAlex", url="https://example.org/openalex-paper",
+            )]
+
+    class FakeLiteraturePipeline:
+        def __init__(self):
+            self.queries = []
+            self.oa = FakeOpenAlex()
+
+        def fetch(self, query, limit_per_source=5, cache_results=True):
+            self.queries.append(query)
+            return [Paper(
+                paper_id="retrieved-paper",
+                title="Retrieved paper",
+                abstract="The treatment reduces mortality in the study population.",
+                authors=[], year=2024, citation_count=1,
+                source="semantic_scholar", url="https://example.org/paper",
+            )]
+
+    fake = FakeLiteraturePipeline()
+    seen = {}
+
+    def inspect_state(state):
+        seen["papers"] = state.papers
+        seen["passages"] = state.passages
+        return state
+
+    monkeypatch.setattr("evals.run_eval.fact_checker_node", inspect_state)
+    claim = EvalClaim(
+        id="c-independent",
+        domain="medicine",
+        document_id="d1",
+        claim="The treatment reduces mortality.",
+        gold_label="supported",
+        gold_evidence=[GoldEvidence(
+            source_id="gold-paper",
+            source_title="Gold paper",
+            quote="Gold-only evidence must not enter independent context.",
+        )],
+    )
+
+    _run_single_claim(
+        claim,
+        provider="heuristic",
+        context_mode="independent",
+        retrieval_source="openalex",
+        literature_pipeline=fake,
+    )
+
+    assert fake.queries == []
+    assert fake.oa.queries == [claim.claim]
+    assert [paper.paper_id for paper in seen["papers"]] == ["openalex-paper"]
+    assert "Gold-only evidence" not in seen["passages"][0].text

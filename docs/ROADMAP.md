@@ -26,7 +26,13 @@ Evaluate separately:
 - Verification precision, recall, F1, confidently-wrong rate, abstention quality, and evidence-direction accuracy.
 - End-to-end manuscript audit quality.
 
-The next high-value reliability task is source-backed quote/entailment verification paired with retrieval-blind evaluation. It must be implemented only after its data contract and regression tests are defined.
+The independent retrieval evaluation path is now wired to OpenAlex by default,
+with the existing combined Semantic Scholar/OpenAlex pipeline retained as an
+explicit option. It is covered by a no-gold-leakage test. The citation resolver
+now gates supported findings on source-backed quote verification when enabled,
+and the eval output records quote-verification rate. The next high-value
+reliability task is broader full-text retrieval and entailment evaluation on
+reachable source text.
 
 ## Phase 2 — Document intelligence
 

@@ -19,6 +19,12 @@ python -m evals.run_eval --dataset evals/data/public/scifact_dev.jsonl \
 python -m evals.run_eval --dataset evals/data/public/gendata_2026.jsonl \
   --provider heuristic --notes "Public 2026 GenData scientific verification baseline"
 
+# Run with independent live retrieval from OpenAlex (the default provider)
+python -m evals.run_eval --dataset evals/data/public/scifact_dev.jsonl \
+  --provider heuristic --context-mode independent --retrieval-source openalex \
+  --resolve-citations \
+  --notes "Independent retrieval evaluation"
+
 # Reproduce the old deterministic gold-evidence fixture explicitly
 python -m evals.run_eval --dataset evals/data/smoke.jsonl \
   --context-mode gold --notes "Gold context plumbing baseline"
@@ -65,6 +71,7 @@ Labels: `supported`, `refuted`, `unverifiable`.
 | Retrieval recall@k | Gold evidence IDs present in the predicted evidence IDs (when labels exist) |
 | Evidence-direction accuracy | Correct supporting/contradicting/neutral labels for matched evidence |
 | Citation link-resolution rate | Resolved checked URLs / checked URLs; `null` when checks are disabled |
+| Quote-verification rate | Exact quotes confirmed in fetched source responses / checked quotes; `null` when disabled |
 
 ## Output structure
 
@@ -78,10 +85,16 @@ outputs/evals/<timestamp>/
 `outputs/evals/index.jsonl` — one summary row per run.
 `evals/results/CHANGELOG.md` — curated metrics changelog for resume/demo.
 
-The default runner uses no injected gold evidence, so its results are an honest
-no-context baseline. `--context-mode gold` is available only as a deterministic
-plumbing fixture; its retrieval recall is not a claim about a production retriever.
-Real retrieval must be added before reporting production retrieval quality.
+The default runner uses no context, so it measures an empty-context abstention
+baseline. `--context-mode gold` is available only as a deterministic plumbing
+fixture; its retrieval recall is not a claim about a production retriever.
+`--context-mode independent` queries an academic provider using the claim text
+and turns returned paper abstracts into passages. OpenAlex is the default
+provider because it is keyless and avoids coupling the smoke run to Semantic
+Scholar rate limits. Use `--retrieval-source combined` to exercise the existing
+combined Semantic Scholar/OpenAlex pipeline. Add `--resolve-citations` to
+record URL resolution and exact quote verification; reachable URLs without a
+matching quote remain review-gated.
 
 ## Public dataset
 

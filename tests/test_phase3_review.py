@@ -5,6 +5,7 @@ from src.literature.fetcher import Paper
 from src.tree.nodes import fact_checker_node
 from src.tree.state import Claim, CitationStatus, ClaimVerification, ResearchState
 from src.citations.generator import generate_citation_proposals
+from src.citations.resolver import CitationStatus as ResolverStatus
 
 
 def _evidence(direction: str, score: float = 0.8, quote: str = "Exact passage") -> PassageEvidence:
@@ -198,3 +199,76 @@ def test_fact_checker_exposes_citation_proposals(monkeypatch):
     fact_checker_node(state)
     assert len(state.citation_proposals) == 1
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
+
+
+def test_failed_quote_verification_abstains_from_supported_verdict(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    class FailedResolver:
+        def verify_quote(self, source_id, url, quote):
+            return ResolverStatus(
+                source_id=source_id,
+                url=url,
+                status="unresolved",
+                reason="Quote not found in source response",
+                quote_verified=False,
+            )
+
+    monkeypatch.setattr("src.tree.nodes.CitationResolver", FailedResolver)
+    paper = Paper(
+        "paper", "Paper", "The treatment reduces mortality.", [], 2026, 0,
+        "test", "https://example.org/paper",
+    )
+    state = ResearchState(
+        papers=[paper],
+        claims=[Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])],
+        passages=[TextChunk(
+            "paper:chunk_0", "The treatment reduces mortality.", 0, 1,
+            document_id="paper", metadata={"source_text_verified": False},
+        )],
+        resolve_citations=True,
+    )
+
+    fact_checker_node(state)
+
+    verification = state.verifications[0]
+    assert verification.verdict == "UNVERIFIABLE"
+    assert verification.supported is False
+    assert "quote_unverified" in verification.review_flags
+    assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
+
+
+def test_verified_quote_can_support_claim_when_resolution_is_enabled(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    class VerifiedResolver:
+        def verify_quote(self, source_id, url, quote):
+            return ResolverStatus(
+                source_id=source_id,
+                url=url,
+                status="resolved",
+                quote_verified=True,
+            )
+
+    monkeypatch.setattr("src.tree.nodes.CitationResolver", VerifiedResolver)
+    paper = Paper(
+        "paper", "Paper", "The treatment reduces mortality.", ["Ada Lovelace"],
+        2026, 0, "test", "https://example.org/paper",
+    )
+    state = ResearchState(
+        papers=[paper],
+        claims=[Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])],
+        passages=[TextChunk(
+            "paper:chunk_0", "The treatment reduces mortality.", 0, 1,
+            document_id="paper",
+        )],
+        resolve_citations=True,
+    )
+
+    fact_checker_node(state)
+
+    verification = state.verifications[0]
+    assert verification.verdict == "SUPPORTED"
+    assert verification.evidence[0].conditions["quote_verified"] is True
+    assert verification.evidence[0].conditions["entailment_verified"] is True
+    assert state.citation_proposals[0].status == CitationStatus.VERIFIED

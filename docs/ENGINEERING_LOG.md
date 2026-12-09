@@ -2,6 +2,43 @@
 
 This log records actual repository work and verification. It is not a list of intended features.
 
+## 2026-12-06 — Fresh evaluation on `daab580`
+
+Ran the public GenData 2026 and SciFact dev datasets with the heuristic provider and the current default `context_mode=none`:
+
+- GenData 2026: accuracy `42.00%`, macro-F1 `19.72%`, confidently-wrong `0.00%`, abstention `100.00%`, retrieval recall `0.00%`.
+- SciFact dev: accuracy `37.33%`, macro-F1 `18.12%`, confidently-wrong `0.00%`, abstention `100.00%`, retrieval recall `0.00%`.
+
+Methodology review found that historical baseline `c909d4b` used gold evidence as context by default, so its retrieval and verification numbers are not directly comparable to the current production-like no-context run. Explicit current gold-context runs with dense retrieval disabled produced GenData accuracy `42.00%` / macro-F1 `19.72%` and SciFact accuracy `39.33%` / macro-F1 `23.93%`; retrieval recall was `0.98` and `0.9753`, respectively. These are oracle-context comparison runs, not independent retrieval quality.
+
+The immediate reliability gap is verification: the current heuristic abstains almost universally, despite high evidence recall when gold context is supplied. Do not interpret the historical retrieval scores as current end-to-end quality.
+
+## 2026-12-09 — Independent retrieval evaluation path
+
+Added `context_mode=independent` to `evals/run_eval.py`. It reuses the existing `LiteraturePipeline` with the claim text as the query, converts returned paper abstracts into passage chunks, and passes only that retrieved context to verification. Gold evidence remains available only to metric scoring; a regression test asserts that gold passages do not enter independent context.
+
+The full local suite passes with `79 passed, 4 deselected, 5 warnings`. A live smoke evaluation was attempted, but this environment could not reach Semantic Scholar/OpenAlex and the provider retry path was stopped; no live independent-retrieval score is claimed.
+
+## 2026-12-09 — Source-backed quote safety gate
+
+The fact-checker now uses `CitationResolver.verify_quote()` as a safety gate when citation resolution is enabled. A verified source quote marks the evidence as quote- and entailment-verified; a missing, unreachable, or mismatched quote downgrades the claim to `UNVERIFIABLE`, adds `quote_unverified`, and keeps the citation proposal in `needs_review`. Added regression tests for both successful and failed verification paths.
+
+## 2026-12-09 — OpenAlex-first independent evaluation slice
+
+Independent evaluation now defaults to OpenAlex-only retrieval, while the
+existing combined provider path remains available through
+`--retrieval-source combined`. The harness records exact quote-verification
+rate separately from URL resolution, so a reachable landing page cannot be
+mistaken for verified evidence. Added tests for provider selection and the new
+metric. This remains an abstract-based smoke path; full-text source retrieval
+and claim-level entailment evaluation are still the next reliability gap.
+
+The live 15-claim smoke run completed at `outputs/evals/20261209T125704Z`:
+accuracy `13.33%`, macro-F1 `11.43%`, abstention `80.00%`, URL resolution
+`55.56%`, and exact quote verification `55.56%`. It confirms the path is
+measurable, but also confirms that abstract-only retrieval is not sufficient
+for reliable claim verification.
+
 ## 2026-12-06 — Persistent documentation baseline
 
 ### Inspected

@@ -245,12 +245,18 @@ class LiteraturePipeline:
         self.oa = OpenAlexFetcher()
         self.cache = FAISSCache(cache_dir)
 
-    def fetch(self, query: str, limit_per_source: int = 25) -> list[Paper]:
+    def fetch(
+        self,
+        query: str,
+        limit_per_source: int = 25,
+        cache_results: bool = True,
+    ) -> list[Paper]:
         """Fetch papers, deduplicate, cache, return sorted by citations."""
         # Check cache first
-        cached = self.cache.get(query)
-        if cached:
-            return cached
+        if cache_results:
+            cached = self.cache.get(query)
+            if cached:
+                return cached
 
         # Fetch from both sources
         ss_papers = []
@@ -275,7 +281,7 @@ class LiteraturePipeline:
         all_papers = all_papers[:50]  # top 50
 
         # Cache
-        if all_papers:
+        if all_papers and cache_results:
             self.cache.set(query, all_papers)
 
         return all_papers
