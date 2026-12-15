@@ -28,3 +28,4 @@ Curated record of eval runs for resume/demo. Only measured values after the harn
 | 2026-12-09 | b7b8ea1 | gendata_2026.jsonl | heuristic | Fresh post-quote-gate GenData no-context evaluation | 0.4200 | 0.1972 | 0.0000 | 1.0000 | retrieval_recall=0.0 (150 claims) |
 | 2026-12-09 | b7b8ea1 | scifact_dev.jsonl | heuristic | Fresh post-quote-gate SciFact no-context evaluation | 0.3733 | 0.1812 | 0.0000 | 1.0000 | retrieval_recall=0.0 (188 claims) |
 | 2026-12-09 | b7b8ea1 | smoke.jsonl | heuristic | OpenAlex-first independent retrieval smoke | 0.1333 | 0.1143 | 0.1333 | 0.8000 | retrieval_recall=0.0 (13 claims) |
+| 2026-12-15 | e97acde | smoke.jsonl | heuristic | OpenAlex public full-text verification slice | 0.2000 | 0.1944 | 0.0000 | 0.9333 | retrieval_recall=0.0 (13 claims) |
