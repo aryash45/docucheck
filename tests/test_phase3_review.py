@@ -238,7 +238,7 @@ def test_failed_quote_verification_abstains_from_supported_verdict(monkeypatch):
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
 
 
-def test_verified_quote_can_support_claim_when_resolution_is_enabled(monkeypatch):
+def test_verified_quote_does_not_prove_entailment(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     class VerifiedResolver:
@@ -268,7 +268,12 @@ def test_verified_quote_can_support_claim_when_resolution_is_enabled(monkeypatch
     fact_checker_node(state)
 
     verification = state.verifications[0]
-    assert verification.verdict == "SUPPORTED"
+    assert verification.verdict == "UNVERIFIABLE"
+    assert verification.supported is False
     assert verification.evidence[0].conditions["quote_verified"] is True
-    assert verification.evidence[0].conditions["entailment_verified"] is True
-    assert state.citation_proposals[0].status == CitationStatus.VERIFIED
+    assert verification.evidence[0].conditions["entailment_verified"] is False
+    assert verification.evidence[0].conditions["source_verification"] == "verified"
+    assert verification.evidence[0].conditions["quote_verification"] == "verified"
+    assert verification.evidence[0].conditions["entailment_verification"] == "unverified"
+    assert "entailment_unverified" in verification.review_flags
+    assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW

@@ -20,6 +20,8 @@ class CitationStatus:
     reason: str = ""
     checked_at: str = ""
     quote_verified: bool = False
+    source_status: str = "not_checked"
+    quote_status: str = "not_checked"
 
 
 class CitationResolver:
@@ -58,6 +60,7 @@ class CitationResolver:
                 final_url=getattr(response, "url", "") or url,
                 reason="" if status == "resolved" else f"HTTP {response.status_code}",
                 checked_at=checked_at,
+                source_status=status,
             )
         except Exception as exc:
             return CitationStatus(
@@ -66,6 +69,7 @@ class CitationResolver:
                 status="unresolved",
                 reason=str(exc)[:200],
                 checked_at=checked_at,
+                source_status="unresolved",
             )
 
     def resolve_papers(self, papers: list) -> list[CitationStatus]:
@@ -93,6 +97,7 @@ class CitationResolver:
             body = " ".join(response.text.split())
             normalized_quote = " ".join(quote.split())
             base.quote_verified = normalized_quote in body
+            base.quote_status = "verified" if base.quote_verified else "unverified"
             if not base.quote_verified:
                 base.status = "unresolved"
                 base.reason = "Quote not found in source response"
@@ -100,4 +105,5 @@ class CitationResolver:
         except Exception as exc:
             base.status = "unresolved"
             base.reason = str(exc)[:200]
+            base.quote_status = "unverified"
             return base

@@ -61,6 +61,12 @@ def to_passage_evidence(
             page_end=chunk.page_end,
             char_start=chunk.char_start,
             char_end=chunk.char_end,
+            source_verification=str(conditions.get("source_verification", "not_checked")),
+            quote_verification=(
+                "verified" if conditions.get("source_text_verified", False)
+                else "not_checked"
+            ),
+            entailment_verification="not_checked",
             conditions=conditions,
         ))
     return evidence

@@ -493,14 +493,36 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
                 if item.direction != "supporting":
                     continue
                 status = statuses.get(item.source_id)
+                source_status = getattr(status, "source_status", "")
+                if source_status in {"", "not_checked"}:
+                    source_status = getattr(status, "status", "")
+                entailment_verified = bool(item.conditions.get("entailment_verified", False))
+                item.source_verification = (
+                    "verified" if status is not None and source_status == "resolved"
+                    else "unverified"
+                )
+                item.quote_verification = (
+                    "verified" if status is not None and status.quote_verified else "unverified"
+                )
+                item.entailment_verification = (
+                    "verified" if entailment_verified
+                    else "unverified"
+                )
+                item.conditions["source_verification"] = item.source_verification
+                item.conditions["quote_verification"] = item.quote_verification
+                item.conditions["entailment_verification"] = item.entailment_verification
+                item.conditions["entailment_verified"] = entailment_verified
                 item.conditions["quote_verified"] = bool(
                     status is not None and status.quote_verified
                 )
                 if item.conditions["quote_verified"]:
-                    item.conditions["entailment_verified"] = True
-                    continue
-                if "quote_unverified" not in verification.review_flags:
-                    verification.review_flags.append("quote_unverified")
+                    if entailment_verified:
+                        continue
+                    if "entailment_unverified" not in verification.review_flags:
+                        verification.review_flags.append("entailment_unverified")
+                else:
+                    if "quote_unverified" not in verification.review_flags:
+                        verification.review_flags.append("quote_unverified")
                 verification.verdict = "UNVERIFIABLE"
                 verification.supported = False
                 verification.confidence = min(verification.confidence, 0.35)

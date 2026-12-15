@@ -70,6 +70,9 @@ class PassageEvidence:
     char_start: int | None = None
     char_end: int | None = None
     citation_status: str = "not_checked"
+    source_verification: str = "not_checked"
+    quote_verification: str = "not_checked"
+    entailment_verification: str = "not_checked"
     conditions: dict = field(default_factory=dict)
 
 
