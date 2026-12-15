@@ -28,6 +28,8 @@ class Paper:
     citation_count: int
     source: str  # "semantic_scholar" or "openAlex"
     url: str
+    full_text_url: str = ""
+    full_text_status: str = "metadata_only"
 
     def to_text(self) -> str:
         """Convert to text for embedding."""
@@ -91,7 +93,7 @@ class OpenAlexFetcher:
             "per-page": min(limit, 200),
             "sort": "cited_by_count:desc",
             "filter": "has_abstract:true",
-            "select": "id,title,abstract_inverted_index,authorships,publication_year,cited_by_count,doi"
+            "select": "id,title,abstract_inverted_index,authorships,publication_year,cited_by_count,doi,best_oa_location"
         }
 
         resp = requests.get(url, params=params, timeout=30)
@@ -111,6 +113,8 @@ class OpenAlexFetcher:
             ]
 
             doi = item.get("doi", "")
+            oa_location = item.get("best_oa_location") or {}
+            full_text_url = str(oa_location.get("pdf_url") or "")
             papers.append(Paper(
                 paper_id=item["id"].split("/")[-1],
                 title=item.get("title", ""),
@@ -119,7 +123,9 @@ class OpenAlexFetcher:
                 year=item.get("publication_year") or 0,
                 citation_count=item.get("cited_by_count") or 0,
                 source="openAlex",
-                url=doi or item["id"]
+                url=doi or item["id"],
+                full_text_url=full_text_url,
+                full_text_status="full_text" if full_text_url else "metadata_only",
             ))
 
         logger.info(f"OpenAlex: fetched {len(papers)} papers for '{query}'")
