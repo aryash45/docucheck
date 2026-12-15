@@ -49,9 +49,10 @@ candidate recall separately from selected evidence; and source, quote, and
 entailment outcomes remain distinct. The full suite passes with `90 passed, 4
 deselected, 5 warnings`.
 
-The live 15-claim smoke run completed at `outputs/evals/20261215T103253Z`:
+The hardened live 15-claim smoke run completed at
+`outputs/evals/20261215T105155Z`:
 accuracy `20.00%`, macro-F1 `19.44%`, confidently-wrong `0.00%`, abstention
-`93.33%`, candidate recall `0.00%`, full-text coverage `50.67%`, URL resolution
+`93.33%`, candidate recall `0.00%`, full-text coverage `52.00%`, URL resolution
 `6.67%`, and exact quote verification `6.67%`. Accuracy and F1 improved over
 the previous abstract-only smoke result, but low candidate recall and source
 verification show that retrieval/ranking and public-source resolution remain

@@ -39,8 +39,9 @@ public PDF candidates are fetched with explicit availability states, passages
 retain page/source metadata, and candidate recall is measured separately from
 selected evidence. The 2026-12-15 15-claim smoke run improved accuracy from
 `13.33%` to `20.00%` and macro-F1 from `11.43%` to `19.44%`, but full-text
-coverage was `50.67%`, exact quote verification was `6.67%`, and abstention was
-`93.33%`. This is measurable progress, not a Phase 1 completion claim.
+coverage was `52.00%`, exact quote verification was `6.67%`, and abstention was
+`93.33%`. This hardened rerun is measurable progress, not a Phase 1
+completion claim.
 
 ## Phase 2 — Document intelligence
 
