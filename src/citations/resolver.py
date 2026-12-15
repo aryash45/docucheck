@@ -8,6 +8,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 import requests
+import fitz
 
 
 @dataclass
@@ -94,7 +95,16 @@ class CitationResolver:
                 headers={"User-Agent": "DocuCheck/phase2"},
             )
             response.raise_for_status()
-            body = " ".join(response.text.split())
+            content_type = str(getattr(response, "headers", {}).get("content-type", "")).lower()
+            is_pdf = "pdf" in content_type or (base.final_url or url).lower().split("?", 1)[0].endswith(".pdf")
+            if is_pdf:
+                document = fitz.open(stream=bytes(response.content), filetype="pdf")
+                try:
+                    body = " ".join(page.get_text("text") for page in document)
+                finally:
+                    document.close()
+            else:
+                body = " ".join(response.text.split())
             normalized_quote = " ".join(quote.split())
             base.quote_verified = normalized_quote in body
             base.quote_status = "verified" if base.quote_verified else "unverified"

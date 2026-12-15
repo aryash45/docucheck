@@ -4,8 +4,9 @@ from src.literature.fetcher import Paper
 from src.literature.fulltext import FullTextFetcher
 
 
-def _pdf_bytes(text="The treatment reduces mortality in the study population."):
+def _pdf_bytes(text="The treatment reduces mortality in the study population.", title="Paper"):
     document = fitz.open()
+    document.set_metadata({"title": title})
     page = document.new_page()
     page.insert_text((72, 72), text)
     data = document.tobytes()
@@ -63,3 +64,44 @@ def test_fetcher_reports_http_failure_without_raising():
 
     assert result.status == "source_unavailable"
     assert result.passages == []
+
+
+def test_fetcher_rejects_pdf_with_wrong_paper_identity():
+    fetcher = FullTextFetcher(
+        request_fn=lambda *args, **kwargs: FakeResponse(_pdf_bytes(title="Different paper"))
+    )
+
+    result = fetcher.fetch(_paper())
+
+    assert result.status == "source_mismatch"
+    assert result.passages == []
+
+
+def test_fetcher_rejects_private_url_before_request():
+    fetcher = FullTextFetcher(
+        request_fn=lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("network called"))
+    )
+
+    result = fetcher.fetch(_paper(url="http://127.0.0.1/paper.pdf"))
+
+    assert result.status == "source_unavailable"
+    assert result.reason == "Private or local URL"
+
+
+def test_fetcher_enforces_size_limit_while_streaming():
+    class StreamingResponse:
+        status_code = 200
+        headers = {"content-type": "application/pdf"}
+
+        def raise_for_status(self):
+            return None
+
+        def iter_content(self, chunk_size=65536):
+            yield b"x" * (FullTextFetcher.MAX_BYTES + 1)
+
+    fetcher = FullTextFetcher(request_fn=lambda *args, **kwargs: StreamingResponse())
+
+    result = fetcher.fetch(_paper())
+
+    assert result.status == "extraction_failed"
+    assert result.reason == "Response exceeds size limit"

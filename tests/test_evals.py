@@ -187,6 +187,20 @@ def test_run_eval_env_var_safety():
         os.environ.pop("GEMINI_API_KEY", None)
 
 
+def test_gold_context_prediction_has_no_full_text_statuses(monkeypatch):
+    monkeypatch.setenv("DOCUCHECK_ENABLE_DENSE_RETRIEVAL", "0")
+    claim = EvalClaim(
+        id="c-gold", domain="x", document_id="d1", claim="The treatment works",
+        gold_label="supported", gold_evidence=[GoldEvidence(
+            source_id="gold-paper", source_title="Gold paper", quote="The treatment works.",
+        )],
+    )
+
+    prediction = _run_single_claim(claim, provider="heuristic", context_mode="gold")
+
+    assert prediction.full_text_statuses == {}
+
+
 def test_independent_context_uses_retrieved_papers_not_gold_evidence(monkeypatch):
     class FakeOpenAlex:
         def __init__(self):
@@ -295,3 +309,31 @@ def test_independent_context_prefers_full_text_and_records_availability():
     assert [paper.paper_id for paper in papers] == ["openalex-paper"]
     assert passages[0].metadata["evidence_source"] == "full_text"
     assert availability == {"openalex-paper": "full_text"}
+
+
+def test_independent_abstract_fallback_preserves_attempted_full_text_url():
+    class FakeOpenAlex:
+        def search(self, query, limit=5):
+            return [Paper(
+                paper_id="openalex-paper", title="OpenAlex paper",
+                abstract="Abstract fallback.", authors=[], year=2024,
+                citation_count=1, source="openAlex", url="https://example.org/landing",
+                full_text_url="https://example.org/full.pdf", full_text_status="full_text",
+            )]
+
+    class FakeFullTextFetcher:
+        def fetch(self, paper):
+            return FullTextResult(
+                status="source_unavailable", source_url=paper.full_text_url,
+                reason="HTTP 404",
+            )
+
+    papers, passages, availability = _build_retrieved_context(
+        EvalClaim(id="c-fallback", domain="x", document_id="d", claim="claim", gold_label="unverifiable"),
+        type("Pipeline", (), {"oa": FakeOpenAlex()})(),
+        retrieval_source="openalex", full_text_fetcher=FakeFullTextFetcher(),
+    )
+
+    assert papers[0].paper_id == "openalex-paper"
+    assert passages[0].metadata["source_url"] == "https://example.org/full.pdf"
+    assert availability == {"openalex-paper": "source_unavailable"}

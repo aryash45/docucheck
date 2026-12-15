@@ -125,7 +125,7 @@ def _build_retrieved_context(
                     "retrieval_source": paper.source,
                     "evidence_source": "abstract",
                     "availability": result.status,
-                    "source_url": paper.url,
+                    "source_url": result.source_url or paper.url,
                 },
             ))
     return papers, passages, full_text_statuses
@@ -141,6 +141,7 @@ def _run_single_claim(
     full_text_fetcher: FullTextFetcher | None = None,
 ) -> Prediction:
     """Run the DocuCheck verifier on a single eval claim and return a Prediction."""
+    full_text_statuses = {}
     if context_mode == "gold":
         papers = _build_mock_papers(eval_claim)
         passages = _build_mock_passages(eval_claim)
@@ -153,7 +154,6 @@ def _run_single_claim(
     else:
         papers = []
         passages = []
-        full_text_statuses = {}
     retrieved_candidate_ids = [paper.paper_id for paper in papers]
     tree_claim = Claim(
         claim_id=eval_claim.id,

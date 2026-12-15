@@ -496,9 +496,14 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
                 source_status = getattr(status, "source_status", "")
                 if source_status in {"", "not_checked"}:
                     source_status = getattr(status, "status", "")
+                existing_source_status = item.source_verification
                 entailment_verified = bool(item.conditions.get("entailment_verified", False))
                 item.source_verification = (
-                    "verified" if status is not None and source_status == "resolved"
+                    "verified" if (
+                        existing_source_status != "unverified"
+                        and status is not None
+                        and source_status == "resolved"
+                    )
                     else "unverified"
                 )
                 item.quote_verification = (
