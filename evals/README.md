@@ -69,9 +69,11 @@ Labels: `supported`, `refuted`, `unverifiable`.
 | Confidently-wrong rate | Wrong + confidence > threshold |
 | Abstention rate | % predicted unverifiable |
 | Retrieval recall@k | Gold evidence IDs present in the predicted evidence IDs (when labels exist) |
+| Candidate retrieval recall@k | Gold evidence IDs present in the independently retrieved candidate paper IDs |
 | Evidence-direction accuracy | Correct supporting/contradicting/neutral labels for matched evidence |
 | Citation link-resolution rate | Resolved checked URLs / checked URLs; `null` when checks are disabled |
 | Quote-verification rate | Exact quotes confirmed in fetched source responses / checked quotes; `null` when disabled |
+| Full-text coverage | Retrieved candidates with extracted public full text / candidates with availability status |
 
 ## Output structure
 
@@ -89,12 +91,14 @@ The default runner uses no context, so it measures an empty-context abstention
 baseline. `--context-mode gold` is available only as a deterministic plumbing
 fixture; its retrieval recall is not a claim about a production retriever.
 `--context-mode independent` queries an academic provider using the claim text
-and turns returned paper abstracts into passages. OpenAlex is the default
-provider because it is keyless and avoids coupling the smoke run to Semantic
-Scholar rate limits. Use `--retrieval-source combined` to exercise the existing
-combined Semantic Scholar/OpenAlex pipeline. Add `--resolve-citations` to
-record URL resolution and exact quote verification; reachable URLs without a
-matching quote remain review-gated.
+and prefers bounded public PDF passages when OpenAlex exposes a full-text URL.
+Candidates without usable full text fall back to explicitly labelled abstract
+context. OpenAlex is the default provider because it is keyless and avoids
+coupling the smoke run to Semantic Scholar rate limits. Use
+`--retrieval-source combined` to exercise the existing combined
+Semantic Scholar/OpenAlex pipeline. Add `--resolve-citations` to record URL
+resolution and exact quote verification; reachable URLs without a matching
+quote or independent entailment remain review-gated.
 
 ## Public dataset
 

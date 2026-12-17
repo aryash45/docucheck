@@ -1,4 +1,5 @@
 import pytest
+import fitz
 
 from src.citations.resolver import CitationResolver
 
@@ -56,5 +57,35 @@ def test_resolver_verifies_quote():
     status = resolver.verify_quote(
         "paper", "https://example.test/paper", "exact evidence passage",
     )
+    assert status.status == "resolved"
+    assert status.quote_verified is True
+
+
+def test_resolver_verifies_quote_inside_pdf_bytes():
+    document = fitz.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "The exact PDF evidence passage appears here.")
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    class PdfResponse:
+        status_code = 200
+        url = "https://example.test/paper.pdf"
+        headers = {"content-type": "application/pdf"}
+        content = pdf_bytes
+
+        def raise_for_status(self):
+            return None
+
+    response = PdfResponse()
+    resolver = CitationResolver(
+        request_fn=lambda *_args, **_kwargs: response,
+        get_fn=lambda *_args, **_kwargs: response,
+    )
+
+    status = resolver.verify_quote(
+        "paper", response.url, "exact PDF evidence passage appears here",
+    )
+
     assert status.status == "resolved"
     assert status.quote_verified is True

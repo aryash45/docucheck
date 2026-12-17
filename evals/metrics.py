@@ -43,6 +43,10 @@ class EvalMetrics:
     citation_links_checked: int = 0
     quote_verification_rate: float | None = None
     quotes_checked: int = 0
+    candidate_recall_at_k: float | None = None
+    candidate_retrieval_claims: int = 0
+    full_text_coverage_rate: float | None = None
+    full_text_claims: int = 0
     num_claims: int = 0
     num_correct: int = 0
     num_confidently_wrong: int = 0
@@ -140,6 +144,30 @@ def compute_metrics(
         if retrieval_recalls else None
     )
 
+    candidate_recalls: list[float] = []
+    for claim in claims:
+        gold_ids = {e.source_id for e in claim.gold_evidence if e.source_id}
+        pred = pred_map.get(claim.id)
+        if not gold_ids or not pred or not pred.retrieved_candidate_ids:
+            continue
+        candidate_recalls.append(
+            len(gold_ids & set(pred.retrieved_candidate_ids)) / len(gold_ids)
+        )
+    candidate_recall = (
+        round(sum(candidate_recalls) / len(candidate_recalls), 4)
+        if candidate_recalls else None
+    )
+
+    full_text_statuses = [
+        status
+        for pred in predictions
+        for status in pred.full_text_statuses.values()
+    ]
+    full_text_coverage = (
+        round(sum(status == "full_text" for status in full_text_statuses) / len(full_text_statuses), 4)
+        if full_text_statuses else None
+    )
+
     direction_matches = 0
     direction_items = 0
     for claim in claims:
@@ -195,6 +223,10 @@ def compute_metrics(
         citation_links_checked=len(checked_statuses),
         quote_verification_rate=quote_verification_rate,
         quotes_checked=len(quote_checks),
+        candidate_recall_at_k=candidate_recall,
+        candidate_retrieval_claims=len(candidate_recalls),
+        full_text_coverage_rate=full_text_coverage,
+        full_text_claims=len(full_text_statuses),
         num_claims=n,
         num_correct=correct,
         num_confidently_wrong=confidently_wrong,

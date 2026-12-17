@@ -39,6 +39,25 @@ accuracy `13.33%`, macro-F1 `11.43%`, abstention `80.00%`, URL resolution
 measurable, but also confirms that abstract-only retrieval is not sufficient
 for reliable claim verification.
 
+## 2026-12-15 — OpenAlex public full-text verification slice
+
+Implemented the approved Phase 1 slice on branch
+`codex/openalex-full-text-verification`: OpenAlex now records public PDF
+candidates; `FullTextFetcher` returns bounded page-aware passages and explicit
+availability states; independent evaluation prefers full text and records
+candidate recall separately from selected evidence; and source, quote, and
+entailment outcomes remain distinct. The full suite passes with `90 passed, 4
+deselected, 5 warnings`.
+
+The hardened live 15-claim smoke run completed at
+`outputs/evals/20261215T105155Z`:
+accuracy `20.00%`, macro-F1 `19.44%`, confidently-wrong `0.00%`, abstention
+`93.33%`, candidate recall `0.00%`, full-text coverage `52.00%`, URL resolution
+`6.67%`, and exact quote verification `6.67%`. Accuracy and F1 improved over
+the previous abstract-only smoke result, but low candidate recall and source
+verification show that retrieval/ranking and public-source resolution remain
+the next reliability gaps. This does not complete Phase 1.
+
 ## 2026-12-06 — Persistent documentation baseline
 
 ### Inspected

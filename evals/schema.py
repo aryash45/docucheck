@@ -62,6 +62,8 @@ class Prediction:
     evidence_directions: dict[str, str] = field(default_factory=dict)
     citation_statuses: dict[str, str] = field(default_factory=dict)
     quote_verification: dict[str, bool] = field(default_factory=dict)
+    retrieved_candidate_ids: list[str] = field(default_factory=list)
+    full_text_statuses: dict[str, str] = field(default_factory=dict)
     fallback_used: bool = False
     error: str = ""
 
@@ -103,6 +105,8 @@ class EvalRunSummary:
     citation_link_resolution_rate: float | None = None
     quote_verification_rate: float | None = None
     quotes_checked: int = 0
+    candidate_recall_at_k: float | None = None
+    full_text_coverage_rate: float | None = None
     notes: str = ""
 
     def to_json(self) -> str:

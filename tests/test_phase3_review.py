@@ -1,3 +1,5 @@
+import fitz
+
 from src.tree.evidence import classify_direction, review_evidence
 from src.tree.state import PassageEvidence
 from src.ingestion.chunker import TextChunk
@@ -6,6 +8,8 @@ from src.tree.nodes import fact_checker_node
 from src.tree.state import Claim, CitationStatus, ClaimVerification, ResearchState
 from src.citations.generator import generate_citation_proposals
 from src.citations.resolver import CitationStatus as ResolverStatus
+from src.citations.resolver import CitationResolver
+from src.literature.fulltext import FullTextFetcher
 
 
 def _evidence(direction: str, score: float = 0.8, quote: str = "Exact passage") -> PassageEvidence:
@@ -238,7 +242,7 @@ def test_failed_quote_verification_abstains_from_supported_verdict(monkeypatch):
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
 
 
-def test_verified_quote_can_support_claim_when_resolution_is_enabled(monkeypatch):
+def test_verified_quote_does_not_prove_entailment(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     class VerifiedResolver:
@@ -268,7 +272,58 @@ def test_verified_quote_can_support_claim_when_resolution_is_enabled(monkeypatch
     fact_checker_node(state)
 
     verification = state.verifications[0]
-    assert verification.verdict == "SUPPORTED"
+    assert verification.verdict == "UNVERIFIABLE"
+    assert verification.supported is False
     assert verification.evidence[0].conditions["quote_verified"] is True
-    assert verification.evidence[0].conditions["entailment_verified"] is True
-    assert state.citation_proposals[0].status == CitationStatus.VERIFIED
+    assert verification.evidence[0].conditions["entailment_verified"] is False
+    assert verification.evidence[0].conditions["source_verification"] == "verified"
+    assert verification.evidence[0].conditions["quote_verification"] == "verified"
+    assert verification.evidence[0].conditions["entailment_verification"] == "unverified"
+    assert "entailment_unverified" in verification.review_flags
+    assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
+
+
+def test_pdf_full_text_quote_reaches_fact_checker_without_false_quote_failure(monkeypatch):
+    document = fitz.open()
+    document.set_metadata({"title": "Paper"})
+    page = document.new_page()
+    page.insert_text((72, 72), "The treatment reduces mortality in the study population.")
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    class Response:
+        status_code = 200
+        url = "https://example.org/paper.pdf"
+        headers = {"content-type": "application/pdf"}
+        content = pdf_bytes
+
+        def raise_for_status(self):
+            return None
+
+    response = Response()
+    monkeypatch.setattr(
+        "src.tree.nodes.CitationResolver",
+        lambda: CitationResolver(
+            request_fn=lambda *_args, **_kwargs: response,
+            get_fn=lambda *_args, **_kwargs: response,
+        ),
+    )
+    paper = Paper(
+        "paper", "Paper", "", [], 2024, 1, "openAlex",
+        "https://doi.org/example", response.url, "full_text",
+    )
+    passages = FullTextFetcher(
+        request_fn=lambda *_args, **_kwargs: response,
+    ).fetch(paper).passages
+    state = ResearchState(
+        papers=[paper],
+        claims=[Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])],
+        passages=passages,
+        resolve_citations=True,
+    )
+
+    fact_checker_node(state)
+
+    evidence = state.verifications[0].evidence[0]
+    assert evidence.quote_verification == "verified"
+    assert "quote_unverified" not in state.verifications[0].review_flags

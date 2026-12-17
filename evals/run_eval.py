@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from evals.schema import EvalClaim, EvalConfig, EvalRunSummary, Prediction, load_eval_claims
 from evals.metrics import compute_metrics
 from src.literature.fetcher import LiteraturePipeline, Paper
+from src.literature.fulltext import FullTextFetcher
 from src.ingestion.chunker import TextChunk
 from src.tree.state import Claim, ResearchState
 from src.tree.nodes import fact_checker_node
@@ -93,29 +94,41 @@ def _build_retrieved_context(
     claim: EvalClaim,
     literature_pipeline: LiteraturePipeline,
     retrieval_source: str = "openalex",
-) -> tuple[list[Paper], list[TextChunk]]:
-    """Fetch independent paper context and expose abstracts as passages."""
+    full_text_fetcher: FullTextFetcher | None = None,
+) -> tuple[list[Paper], list[TextChunk], dict[str, str]]:
+    """Fetch independent papers and prefer public full-text passages."""
     if retrieval_source == "openalex":
         papers = literature_pipeline.oa.search(claim.claim, limit=5)
     else:
         papers = literature_pipeline.fetch(
             claim.claim, limit_per_source=5, cache_results=False,
         )
-    passages = [
-        TextChunk(
-            chunk_id=f"{paper.paper_id}:abstract",
-            text=paper.abstract,
-            sentence_start=0,
-            sentence_end=1,
-            document_id=paper.paper_id,
-            char_start=0,
-            char_end=len(paper.abstract),
-            metadata={"retrieval_source": paper.source},
-        )
-        for paper in papers
-        if paper.abstract.strip()
-    ]
-    return papers, passages
+    passages = []
+    full_text_statuses = {}
+    fetcher = full_text_fetcher or FullTextFetcher()
+    for paper in papers:
+        result = fetcher.fetch(paper)
+        full_text_statuses[paper.paper_id] = result.status
+        if result.passages:
+            passages.extend(result.passages)
+            continue
+        if paper.abstract.strip():
+            passages.append(TextChunk(
+                chunk_id=f"{paper.paper_id}:abstract",
+                text=paper.abstract,
+                sentence_start=0,
+                sentence_end=1,
+                document_id=paper.paper_id,
+                char_start=0,
+                char_end=len(paper.abstract),
+                metadata={
+                    "retrieval_source": paper.source,
+                    "evidence_source": "abstract",
+                    "availability": result.status,
+                    "source_url": result.source_url or paper.url,
+                },
+            ))
+    return papers, passages, full_text_statuses
 
 
 def _run_single_claim(
@@ -125,19 +138,23 @@ def _run_single_claim(
     context_mode: str = "none",
     literature_pipeline: LiteraturePipeline | None = None,
     retrieval_source: str = "openalex",
+    full_text_fetcher: FullTextFetcher | None = None,
 ) -> Prediction:
     """Run the DocuCheck verifier on a single eval claim and return a Prediction."""
+    full_text_statuses = {}
     if context_mode == "gold":
         papers = _build_mock_papers(eval_claim)
         passages = _build_mock_passages(eval_claim)
     elif context_mode == "independent":
         pipeline = literature_pipeline or LiteraturePipeline()
-        papers, passages = _build_retrieved_context(
+        papers, passages, full_text_statuses = _build_retrieved_context(
             eval_claim, pipeline, retrieval_source=retrieval_source,
+            full_text_fetcher=full_text_fetcher,
         )
     else:
         papers = []
         passages = []
+    retrieved_candidate_ids = [paper.paper_id for paper in papers]
     tree_claim = Claim(
         claim_id=eval_claim.id,
         angle_id="eval",
@@ -190,6 +207,8 @@ def _run_single_claim(
             evidence_directions=evidence_directions,
             citation_statuses=citation_statuses,
             quote_verification=quote_verification,
+            retrieved_candidate_ids=retrieved_candidate_ids,
+            full_text_statuses=full_text_statuses,
             fallback_used=(provider != "gemini"),
         )
 
@@ -198,6 +217,8 @@ def _run_single_claim(
         predicted_label="UNVERIFIABLE",
         confidence=0.0,
         fallback_used=True,
+        retrieved_candidate_ids=retrieved_candidate_ids,
+        full_text_statuses=full_text_statuses,
         error="No verification produced",
     )
 
@@ -224,6 +245,7 @@ def run_eval(
         claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
         literature_pipeline=literature_pipeline,
         retrieval_source=retrieval_source,
+        full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
         )
         elapsed = round((time.monotonic() - t0) * 1000)
         predictions.append(pred)
@@ -289,6 +311,8 @@ def run_eval(
         evidence_direction_accuracy=metrics.evidence_direction_accuracy,
         citation_link_resolution_rate=metrics.citation_link_resolution_rate,
         quote_verification_rate=metrics.quote_verification_rate,
+        candidate_recall_at_k=metrics.candidate_recall_at_k,
+        full_text_coverage_rate=metrics.full_text_coverage_rate,
         notes=notes,
     )
     with index_path.open("a", encoding="utf-8") as f:

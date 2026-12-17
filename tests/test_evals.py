@@ -14,8 +14,10 @@ from pathlib import Path
 
 from evals.schema import EvalClaim, GoldEvidence, Prediction, load_eval_claims
 from evals.metrics import compute_metrics, LABELS
-from evals.run_eval import _run_single_claim
+from evals.run_eval import _build_retrieved_context, _run_single_claim
 from src.literature.fetcher import Paper
+from src.literature.fulltext import FullTextResult
+from src.ingestion.chunker import TextChunk
 
 
 def test_eval_claim_from_dict_does_not_mutate_input():
@@ -150,6 +152,22 @@ def test_compute_metrics_quote_verification_rate():
     assert metrics.quotes_checked == 2
 
 
+def test_compute_metrics_candidate_recall_is_separate_from_selected_evidence():
+    claims = [EvalClaim(
+        id="c1", domain="x", document_id="d1", claim="c1", gold_label="supported",
+        gold_evidence=[GoldEvidence(source_id="gold", source_title="Gold")],
+    )]
+    predictions = [Prediction(
+        claim_id="c1", predicted_label="UNVERIFIABLE", confidence=0.2,
+        evidence_ids=[], retrieved_candidate_ids=["gold", "other"],
+    )]
+
+    metrics = compute_metrics(claims, predictions)
+
+    assert metrics.retrieval_recall_at_k == 0.0
+    assert metrics.candidate_recall_at_k == 1.0
+
+
 def test_run_eval_env_var_safety():
     # If GEMINI_API_KEY was not in os.environ, running a heuristic prediction
     # should NOT leave an empty string in os.environ
@@ -167,6 +185,20 @@ def test_run_eval_env_var_safety():
         assert os.environ.get("GEMINI_API_KEY") == "original_secret_key"
     finally:
         os.environ.pop("GEMINI_API_KEY", None)
+
+
+def test_gold_context_prediction_has_no_full_text_statuses(monkeypatch):
+    monkeypatch.setenv("DOCUCHECK_ENABLE_DENSE_RETRIEVAL", "0")
+    claim = EvalClaim(
+        id="c-gold", domain="x", document_id="d1", claim="The treatment works",
+        gold_label="supported", gold_evidence=[GoldEvidence(
+            source_id="gold-paper", source_title="Gold paper", quote="The treatment works.",
+        )],
+    )
+
+    prediction = _run_single_claim(claim, provider="heuristic", context_mode="gold")
+
+    assert prediction.full_text_statuses == {}
 
 
 def test_independent_context_uses_retrieved_papers_not_gold_evidence(monkeypatch):
@@ -233,3 +265,75 @@ def test_independent_context_uses_retrieved_papers_not_gold_evidence(monkeypatch
     assert fake.oa.queries == [claim.claim]
     assert [paper.paper_id for paper in seen["papers"]] == ["openalex-paper"]
     assert "Gold-only evidence" not in seen["passages"][0].text
+
+
+def test_independent_context_prefers_full_text_and_records_availability():
+    class FakeOpenAlex:
+        def search(self, query, limit=5):
+            return [Paper(
+                paper_id="openalex-paper",
+                title="OpenAlex paper",
+                abstract="Abstract fallback.",
+                authors=[], year=2024, citation_count=1,
+                source="openAlex", url="https://example.org/paper",
+                full_text_url="https://example.org/paper.pdf",
+                full_text_status="full_text",
+            )]
+
+    class FakeLiteraturePipeline:
+        def __init__(self):
+            self.oa = FakeOpenAlex()
+
+    class FakeFullTextFetcher:
+        def fetch(self, paper):
+            return FullTextResult(
+                status="full_text",
+                source_url=paper.full_text_url,
+                passages=[TextChunk(
+                    "openalex-paper:chunk_0", "Full text evidence passage.", 0, 1,
+                    document_id="openalex-paper", page_start=2,
+                    metadata={"evidence_source": "full_text"},
+                )],
+            )
+
+    claim = EvalClaim(
+        id="c-full-text", domain="medicine", document_id="d1",
+        claim="The treatment reduces mortality.", gold_label="supported",
+    )
+
+    papers, passages, availability = _build_retrieved_context(
+        claim, FakeLiteraturePipeline(), retrieval_source="openalex",
+        full_text_fetcher=FakeFullTextFetcher(),
+    )
+
+    assert [paper.paper_id for paper in papers] == ["openalex-paper"]
+    assert passages[0].metadata["evidence_source"] == "full_text"
+    assert availability == {"openalex-paper": "full_text"}
+
+
+def test_independent_abstract_fallback_preserves_attempted_full_text_url():
+    class FakeOpenAlex:
+        def search(self, query, limit=5):
+            return [Paper(
+                paper_id="openalex-paper", title="OpenAlex paper",
+                abstract="Abstract fallback.", authors=[], year=2024,
+                citation_count=1, source="openAlex", url="https://example.org/landing",
+                full_text_url="https://example.org/full.pdf", full_text_status="full_text",
+            )]
+
+    class FakeFullTextFetcher:
+        def fetch(self, paper):
+            return FullTextResult(
+                status="source_unavailable", source_url=paper.full_text_url,
+                reason="HTTP 404",
+            )
+
+    papers, passages, availability = _build_retrieved_context(
+        EvalClaim(id="c-fallback", domain="x", document_id="d", claim="claim", gold_label="unverifiable"),
+        type("Pipeline", (), {"oa": FakeOpenAlex()})(),
+        retrieval_source="openalex", full_text_fetcher=FakeFullTextFetcher(),
+    )
+
+    assert papers[0].paper_id == "openalex-paper"
+    assert passages[0].metadata["source_url"] == "https://example.org/full.pdf"
+    assert availability == {"openalex-paper": "source_unavailable"}

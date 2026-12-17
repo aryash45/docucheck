@@ -34,6 +34,15 @@ and the eval output records quote-verification rate. The next high-value
 reliability task is broader full-text retrieval and entailment evaluation on
 reachable source text.
 
+The approved OpenAlex full-text slice is implemented on the feature branch:
+public PDF candidates are fetched with explicit availability states, passages
+retain page/source metadata, and candidate recall is measured separately from
+selected evidence. The 2026-12-15 15-claim smoke run improved accuracy from
+`13.33%` to `20.00%` and macro-F1 from `11.43%` to `19.44%`, but full-text
+coverage was `52.00%`, exact quote verification was `6.67%`, and abstention was
+`93.33%`. This hardened rerun is measurable progress, not a Phase 1
+completion claim.
+
 ## Phase 2 — Document intelligence
 
 Build structured document representation, stable block IDs, paragraph/section and table-aware parsing, versioning, content hashes, stable claim-to-document anchors, page/character metadata, and anchor recovery. DOCX is the primary editable format; PDF auditing remains supported without attempting complex PDF editing initially.
