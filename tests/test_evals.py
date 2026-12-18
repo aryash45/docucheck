@@ -160,12 +160,15 @@ def test_compute_metrics_candidate_recall_is_separate_from_selected_evidence():
     predictions = [Prediction(
         claim_id="c1", predicted_label="UNVERIFIABLE", confidence=0.2,
         evidence_ids=[], retrieved_candidate_ids=["gold", "other"],
+        candidate_identity_matches={"gold": ["gold"]},
     )]
 
     metrics = compute_metrics(claims, predictions)
 
     assert metrics.retrieval_recall_at_k == 0.0
     assert metrics.candidate_recall_at_k == 1.0
+    assert metrics.candidate_mrr == 1.0
+    assert metrics.candidate_ndcg == 1.0
 
 
 def test_run_eval_env_var_safety():
@@ -248,7 +251,8 @@ def test_independent_context_uses_retrieved_papers_not_gold_evidence(monkeypatch
         gold_label="supported",
         gold_evidence=[GoldEvidence(
             source_id="gold-paper",
-            source_title="Gold paper",
+            source_title="OpenAlex paper",
+            url="https://example.org/openalex-paper",
             quote="Gold-only evidence must not enter independent context.",
         )],
     )
@@ -265,6 +269,15 @@ def test_independent_context_uses_retrieved_papers_not_gold_evidence(monkeypatch
     assert fake.oa.queries == [claim.claim]
     assert [paper.paper_id for paper in seen["papers"]] == ["openalex-paper"]
     assert "Gold-only evidence" not in seen["passages"][0].text
+
+    prediction = _run_single_claim(
+        claim,
+        provider="heuristic",
+        context_mode="independent",
+        retrieval_source="openalex",
+        literature_pipeline=fake,
+    )
+    assert prediction.candidate_identity_matches == {"gold-paper": ["openalex-paper"]}
 
 
 def test_independent_context_prefers_full_text_and_records_availability():

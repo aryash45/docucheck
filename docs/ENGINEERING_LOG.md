@@ -103,3 +103,24 @@ For each future session record:
 - Next recommended task:
 
 Never write “complete” without the corresponding test or operational evidence.
+
+## 2026-12-18 — Identity-aware candidate retrieval diagnostics
+
+### Implemented
+
+- Added canonical source identity matching for DOI, OpenAlex, arXiv, Semantic
+  Scholar, URL, and normalized-title forms.
+- Wired identity matches into independent evaluation predictions.
+- Added candidate MRR and nDCG while preserving raw selected-evidence recall.
+- Documented the distinction between retrieval coverage and verifier evidence
+  selection.
+
+### Verification
+
+- Focused identity and evaluation tests: `14 passed, 5 warnings`.
+- Full suite: `99 passed, 4 deselected, 5 warnings`.
+- Fresh independent OpenAlex smoke: accuracy `20.00%`, macro-F1 `0.1944`,
+  candidate recall `0.0769`, candidate MRR `0.0769`, candidate nDCG `0.0769`,
+  full-text coverage `0.5333`, and abstention `0.9333`.
+- The retrieval metrics are now interpretable, but the low values confirm that
+  ranking and source coverage remain the next Phase 1 reliability work.

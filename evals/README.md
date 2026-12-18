@@ -69,7 +69,9 @@ Labels: `supported`, `refuted`, `unverifiable`.
 | Confidently-wrong rate | Wrong + confidence > threshold |
 | Abstention rate | % predicted unverifiable |
 | Retrieval recall@k | Gold evidence IDs present in the predicted evidence IDs (when labels exist) |
-| Candidate retrieval recall@k | Gold evidence IDs present in the independently retrieved candidate paper IDs |
+| Candidate retrieval recall@k | Gold sources matched by canonical identity in the independently retrieved candidate paper IDs |
+| Candidate MRR | Mean reciprocal rank of the first independently retrieved candidate matching a gold source |
+| Candidate nDCG | Rank-sensitive quality of independently retrieved candidates after source identity matching |
 | Evidence-direction accuracy | Correct supporting/contradicting/neutral labels for matched evidence |
 | Citation link-resolution rate | Resolved checked URLs / checked URLs; `null` when checks are disabled |
 | Quote-verification rate | Exact quotes confirmed in fetched source responses / checked quotes; `null` when disabled |
@@ -99,6 +101,13 @@ coupling the smoke run to Semantic Scholar rate limits. Use
 Semantic Scholar/OpenAlex pipeline. Add `--resolve-citations` to record URL
 resolution and exact quote verification; reachable URLs without a matching
 quote or independent entailment remain review-gated.
+
+Candidate retrieval metrics use canonical source identities (DOI, OpenAlex,
+arXiv, Semantic Scholar, and normalized title fallback). They are intentionally
+separate from selected-evidence recall: a verifier can fail to select evidence
+even when retrieval returned a matching paper. Identity matching improves the
+diagnostic value of retrieval metrics, but does not establish that a passage
+supports or contradicts a claim.
 
 ## Public dataset
 

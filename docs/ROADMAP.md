@@ -37,11 +37,17 @@ reachable source text.
 The approved OpenAlex full-text slice is implemented on the feature branch:
 public PDF candidates are fetched with explicit availability states, passages
 retain page/source metadata, and candidate recall is measured separately from
-selected evidence. The 2026-12-15 15-claim smoke run improved accuracy from
+selected evidence. Candidate retrieval diagnostics now also match gold sources
+across DOI, provider IDs, and normalized titles, with MRR and nDCG recorded
+alongside recall. The 2026-12-15 15-claim smoke run improved accuracy from
 `13.33%` to `20.00%` and macro-F1 from `11.43%` to `19.44%`, but full-text
 coverage was `52.00%`, exact quote verification was `6.67%`, and abstention was
 `93.33%`. This hardened rerun is measurable progress, not a Phase 1
 completion claim.
+
+The corrected 2026-12-18 independent smoke records candidate recall, MRR, and
+nDCG of `0.0769` each. This makes the retrieval gap measurable rather than
+claiming that incompatible provider IDs represent zero retrieval coverage.
 
 ## Phase 2 — Document intelligence
 

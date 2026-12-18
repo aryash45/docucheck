@@ -63,6 +63,7 @@ class Prediction:
     citation_statuses: dict[str, str] = field(default_factory=dict)
     quote_verification: dict[str, bool] = field(default_factory=dict)
     retrieved_candidate_ids: list[str] = field(default_factory=list)
+    candidate_identity_matches: dict[str, list[str]] = field(default_factory=dict)
     full_text_statuses: dict[str, str] = field(default_factory=dict)
     fallback_used: bool = False
     error: str = ""
@@ -106,6 +107,8 @@ class EvalRunSummary:
     quote_verification_rate: float | None = None
     quotes_checked: int = 0
     candidate_recall_at_k: float | None = None
+    candidate_mrr: float | None = None
+    candidate_ndcg: float | None = None
     full_text_coverage_rate: float | None = None
     notes: str = ""
 

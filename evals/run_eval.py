@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from evals.schema import EvalClaim, EvalConfig, EvalRunSummary, Prediction, load_eval_claims
 from evals.metrics import compute_metrics
+from evals.identity import match_gold_sources
 from src.literature.fetcher import LiteraturePipeline, Paper
 from src.literature.fulltext import FullTextFetcher
 from src.ingestion.chunker import TextChunk
@@ -155,6 +156,7 @@ def _run_single_claim(
         papers = []
         passages = []
     retrieved_candidate_ids = [paper.paper_id for paper in papers]
+    candidate_identity_matches = match_gold_sources(eval_claim, papers)
     tree_claim = Claim(
         claim_id=eval_claim.id,
         angle_id="eval",
@@ -208,6 +210,7 @@ def _run_single_claim(
             citation_statuses=citation_statuses,
             quote_verification=quote_verification,
             retrieved_candidate_ids=retrieved_candidate_ids,
+            candidate_identity_matches=candidate_identity_matches,
             full_text_statuses=full_text_statuses,
             fallback_used=(provider != "gemini"),
         )
@@ -218,6 +221,7 @@ def _run_single_claim(
         confidence=0.0,
         fallback_used=True,
         retrieved_candidate_ids=retrieved_candidate_ids,
+        candidate_identity_matches=candidate_identity_matches,
         full_text_statuses=full_text_statuses,
         error="No verification produced",
     )
@@ -312,6 +316,8 @@ def run_eval(
         citation_link_resolution_rate=metrics.citation_link_resolution_rate,
         quote_verification_rate=metrics.quote_verification_rate,
         candidate_recall_at_k=metrics.candidate_recall_at_k,
+        candidate_mrr=metrics.candidate_mrr,
+        candidate_ndcg=metrics.candidate_ndcg,
         full_text_coverage_rate=metrics.full_text_coverage_rate,
         notes=notes,
     )
@@ -349,7 +355,9 @@ def _append_changelog_row(
         f"| {date} | {git_sha} | {dataset} | {provider} | {change.replace('|', '/')} | "
         f"{metrics.accuracy:.4f} | {metrics.f1_macro:.4f} | "
         f"{metrics.confidently_wrong_rate:.4f} | {metrics.abstention_rate:.4f} | "
-        f"retrieval_recall={metrics.retrieval_recall_at_k} ({metrics.retrieval_claims} claims) |\n"
+        f"retrieval_recall={metrics.retrieval_recall_at_k} ({metrics.retrieval_claims} claims); "
+        f"candidate_recall={metrics.candidate_recall_at_k}; "
+        f"candidate_mrr={metrics.candidate_mrr}; candidate_ndcg={metrics.candidate_ndcg} |\n"
     )
     with changelog.open("a", encoding="utf-8") as f:
         f.write(row)

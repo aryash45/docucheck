@@ -9,6 +9,7 @@ and retrieval recall when evidence labels exist.
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass, field, asdict
 from typing import Sequence
@@ -45,6 +46,8 @@ class EvalMetrics:
     quotes_checked: int = 0
     candidate_recall_at_k: float | None = None
     candidate_retrieval_claims: int = 0
+    candidate_mrr: float | None = None
+    candidate_ndcg: float | None = None
     full_text_coverage_rate: float | None = None
     full_text_claims: int = 0
     num_claims: int = 0
@@ -150,13 +153,44 @@ def compute_metrics(
         pred = pred_map.get(claim.id)
         if not gold_ids or not pred or not pred.retrieved_candidate_ids:
             continue
-        candidate_recalls.append(
-            len(gold_ids & set(pred.retrieved_candidate_ids)) / len(gold_ids)
-        )
+        if pred.candidate_identity_matches:
+            matched_gold = {
+                source_id
+                for source_id in gold_ids
+                if pred.candidate_identity_matches.get(source_id)
+            }
+            candidate_recalls.append(len(matched_gold) / len(gold_ids))
+        else:
+            # Preserve compatibility for callers that construct legacy
+            # predictions without identity diagnostics.
+            candidate_recalls.append(
+                len(gold_ids & set(pred.retrieved_candidate_ids)) / len(gold_ids)
+            )
     candidate_recall = (
         round(sum(candidate_recalls) / len(candidate_recalls), 4)
         if candidate_recalls else None
     )
+
+    candidate_mrrs: list[float] = []
+    candidate_ndcgs: list[float] = []
+    for claim in claims:
+        pred = pred_map.get(claim.id)
+        if not pred or not pred.candidate_identity_matches:
+            continue
+        gold_ids = [e.source_id for e in claim.gold_evidence if e.source_id]
+        matched_ids = {
+            candidate_id
+            for source_id in gold_ids
+            for candidate_id in pred.candidate_identity_matches.get(source_id, [])
+        }
+        ranked = pred.retrieved_candidate_ids
+        rank = next((index + 1 for index, candidate_id in enumerate(ranked) if candidate_id in matched_ids), None)
+        candidate_mrrs.append(1.0 / rank if rank else 0.0)
+        relevance = [1 if candidate_id in matched_ids else 0 for candidate_id in ranked]
+        dcg = sum(value / math.log2(index + 2) for index, value in enumerate(relevance))
+        ideal = sorted(relevance, reverse=True)
+        idcg = sum(value / math.log2(index + 2) for index, value in enumerate(ideal))
+        candidate_ndcgs.append(dcg / idcg if idcg else 0.0)
 
     full_text_statuses = [
         status
@@ -225,6 +259,8 @@ def compute_metrics(
         quotes_checked=len(quote_checks),
         candidate_recall_at_k=candidate_recall,
         candidate_retrieval_claims=len(candidate_recalls),
+        candidate_mrr=round(sum(candidate_mrrs) / len(candidate_mrrs), 4) if candidate_mrrs else None,
+        candidate_ndcg=round(sum(candidate_ndcgs) / len(candidate_ndcgs), 4) if candidate_ndcgs else None,
         full_text_coverage_rate=full_text_coverage,
         full_text_claims=len(full_text_statuses),
         num_claims=n,

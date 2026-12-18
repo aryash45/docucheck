@@ -30,3 +30,4 @@ Curated record of eval runs for resume/demo. Only measured values after the harn
 | 2026-12-09 | b7b8ea1 | smoke.jsonl | heuristic | OpenAlex-first independent retrieval smoke | 0.1333 | 0.1143 | 0.1333 | 0.8000 | retrieval_recall=0.0 (13 claims) |
 | 2026-12-15 | e97acde | smoke.jsonl | heuristic | OpenAlex public full-text verification slice | 0.2000 | 0.1944 | 0.0000 | 0.9333 | retrieval_recall=0.0 (13 claims) |
 | 2026-12-15 | 3eca4bd | smoke.jsonl | heuristic | OpenAlex public full-text verification slice hardened | 0.2000 | 0.1944 | 0.0000 | 0.9333 | retrieval_recall=0.0 (13 claims) |
+| 2026-12-18 | 21cfb3c | smoke.jsonl | heuristic | Identity-aware candidate retrieval evaluation (corrected recall) | 0.2000 | 0.1944 | 0.0000 | 0.9333 | retrieval_recall=0.0 (13 claims); candidate_recall=0.0769; candidate_mrr=0.0769; candidate_ndcg=0.0769 |
