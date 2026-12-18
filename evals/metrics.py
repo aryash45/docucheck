@@ -48,6 +48,8 @@ class EvalMetrics:
     candidate_retrieval_claims: int = 0
     candidate_mrr: float | None = None
     candidate_ndcg: float | None = None
+    shadow_disagreement_rate: float = 0.0
+    shadow_fallback_rate: float = 0.0
     full_text_coverage_rate: float | None = None
     full_text_claims: int = 0
     num_claims: int = 0
@@ -242,6 +244,8 @@ def compute_metrics(
         round(sum(quote_checks) / len(quote_checks), 4)
         if quote_checks else None
     )
+    shadow_disagreements = sum(pred.shadow_disagreement for pred in predictions)
+    shadow_fallbacks = sum(pred.shadow_fallback for pred in predictions)
 
     return EvalMetrics(
         accuracy=round(_safe_div(correct, n), 4),
@@ -261,6 +265,8 @@ def compute_metrics(
         candidate_retrieval_claims=len(candidate_recalls),
         candidate_mrr=round(sum(candidate_mrrs) / len(candidate_mrrs), 4) if candidate_mrrs else None,
         candidate_ndcg=round(sum(candidate_ndcgs) / len(candidate_ndcgs), 4) if candidate_ndcgs else None,
+        shadow_disagreement_rate=round(_safe_div(shadow_disagreements, n), 4),
+        shadow_fallback_rate=round(_safe_div(shadow_fallbacks, n), 4),
         full_text_coverage_rate=full_text_coverage,
         full_text_claims=len(full_text_statuses),
         num_claims=n,

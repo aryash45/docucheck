@@ -171,6 +171,23 @@ def test_compute_metrics_candidate_recall_is_separate_from_selected_evidence():
     assert metrics.candidate_ndcg == 1.0
 
 
+def test_compute_metrics_records_shadow_safety_rates():
+    claims = [
+        EvalClaim(id="c1", domain="x", document_id="d1", claim="c1", gold_label="supported"),
+        EvalClaim(id="c2", domain="x", document_id="d1", claim="c2", gold_label="supported"),
+    ]
+    predictions = [
+        Prediction(claim_id="c1", predicted_label="UNVERIFIABLE", confidence=0.2,
+                   shadow_disagreement=True, shadow_fallback=True),
+        Prediction(claim_id="c2", predicted_label="UNVERIFIABLE", confidence=0.2),
+    ]
+
+    metrics = compute_metrics(claims, predictions)
+
+    assert metrics.shadow_disagreement_rate == 0.5
+    assert metrics.shadow_fallback_rate == 0.5
+
+
 def test_run_eval_env_var_safety():
     # If GEMINI_API_KEY was not in os.environ, running a heuristic prediction
     # should NOT leave an empty string in os.environ

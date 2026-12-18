@@ -124,3 +124,30 @@ Never write “complete” without the corresponding test or operational evidenc
   full-text coverage `0.5333`, and abstention `0.9333`.
 - The retrieval metrics are now interpretable, but the low values confirm that
   ranking and source coverage remain the next Phase 1 reliability work.
+
+## 2026-12-18 — Evaluation-only candidate reranking experiment
+
+### Implemented
+
+- Added an opt-in deterministic TF-IDF-style paper ranker using title/abstract
+  relevance, bounded citation count, and novelty signals.
+- Expanded the evaluation candidate pool to 20 and selected the top 5 only when
+  `--candidate-ranker tfidf` is enabled.
+- Kept production retrieval behavior unchanged.
+
+### Result
+
+- Full suite: `101 passed, 4 deselected, 5 warnings`.
+- Smoke candidate recall/MRR/nDCG improved from `0.0769` to `0.1538`.
+- Accuracy remained `20.00%`, but macro-F1 fell to `0.1841` and confidently
+  wrong increased from `0%` to `6.67%`.
+- The experiment failed the agreed acceptance gate and must not be promoted to
+  production without diagnosing the verification regression.
+
+### Safety follow-up
+
+- Added opt-in shadow mode: baseline20 and TF-IDF top-5 are compared per claim;
+  baseline is retained on verdict disagreement.
+- Shadow smoke result: accuracy `20.00%`, macro-F1 `0.1944`, confidently-wrong
+  `0%`, disagreement/fallback `6.67%`, and candidate recall/MRR/nDCG `0.1538`.
+- Production retrieval remains unchanged; the reranker is still experimental.

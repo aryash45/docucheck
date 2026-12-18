@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from evals.schema import EvalClaim, EvalConfig, EvalRunSummary, Prediction, load_eval_claims
 from evals.metrics import compute_metrics
 from evals.identity import match_gold_sources
+from evals.ranking import rank_papers
 from src.literature.fetcher import LiteraturePipeline, Paper
 from src.literature.fulltext import FullTextFetcher
 from src.ingestion.chunker import TextChunk
@@ -96,14 +97,17 @@ def _build_retrieved_context(
     literature_pipeline: LiteraturePipeline,
     retrieval_source: str = "openalex",
     full_text_fetcher: FullTextFetcher | None = None,
+    candidate_ranker: str = "none",
 ) -> tuple[list[Paper], list[TextChunk], dict[str, str]]:
     """Fetch independent papers and prefer public full-text passages."""
+    candidate_limit = 20 if candidate_ranker in {"tfidf", "baseline20"} else 5
     if retrieval_source == "openalex":
-        papers = literature_pipeline.oa.search(claim.claim, limit=5)
+        papers = literature_pipeline.oa.search(claim.claim, limit=candidate_limit)
     else:
         papers = literature_pipeline.fetch(
-            claim.claim, limit_per_source=5, cache_results=False,
+            claim.claim, limit_per_source=candidate_limit, cache_results=False,
         )
+    papers = rank_papers(claim.claim, papers, top_k=5) if candidate_ranker == "tfidf" else papers[:5]
     passages = []
     full_text_statuses = {}
     fetcher = full_text_fetcher or FullTextFetcher()
@@ -140,6 +144,7 @@ def _run_single_claim(
     literature_pipeline: LiteraturePipeline | None = None,
     retrieval_source: str = "openalex",
     full_text_fetcher: FullTextFetcher | None = None,
+    candidate_ranker: str = "none",
 ) -> Prediction:
     """Run the DocuCheck verifier on a single eval claim and return a Prediction."""
     full_text_statuses = {}
@@ -151,6 +156,7 @@ def _run_single_claim(
         papers, passages, full_text_statuses = _build_retrieved_context(
             eval_claim, pipeline, retrieval_source=retrieval_source,
             full_text_fetcher=full_text_fetcher,
+            candidate_ranker=candidate_ranker,
         )
     else:
         papers = []
@@ -234,6 +240,7 @@ def run_eval(
     resolve_citations: bool = False,
     context_mode: str = "none",
     retrieval_source: str = "openalex",
+    candidate_ranker: str = "none",
 ) -> Path:
     """Run the full eval: load claims, predict, compute metrics, write outputs."""
     claims = load_eval_claims(dataset_path)
@@ -245,12 +252,29 @@ def run_eval(
     predictions: list[Prediction] = []
     for claim in claims:
         t0 = time.monotonic()
-        pred = _run_single_claim(
-        claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
-        literature_pipeline=literature_pipeline,
-        retrieval_source=retrieval_source,
-        full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
-        )
+        if candidate_ranker == "shadow_tfidf":
+            baseline = _run_single_claim(
+                claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+                literature_pipeline=literature_pipeline, retrieval_source=retrieval_source,
+                full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
+                candidate_ranker="baseline20",
+            )
+            ranked = _run_single_claim(
+                claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+                literature_pipeline=literature_pipeline, retrieval_source=retrieval_source,
+                full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
+                candidate_ranker="tfidf",
+            )
+            pred = ranked if ranked.predicted_label == baseline.predicted_label else baseline
+            pred.shadow_disagreement = ranked.predicted_label != baseline.predicted_label
+            pred.shadow_fallback = pred.shadow_disagreement
+        else:
+            pred = _run_single_claim(
+                claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+                literature_pipeline=literature_pipeline, retrieval_source=retrieval_source,
+                full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
+                candidate_ranker=candidate_ranker,
+            )
         elapsed = round((time.monotonic() - t0) * 1000)
         predictions.append(pred)
         logger.info(
@@ -286,6 +310,7 @@ def run_eval(
             "independent_retrieval": context_mode == "independent",
             "resolve_citations": resolve_citations,
             "retrieval_source": retrieval_source,
+            "candidate_ranker": candidate_ranker,
         },
         notes=notes,
     )
@@ -318,6 +343,8 @@ def run_eval(
         candidate_recall_at_k=metrics.candidate_recall_at_k,
         candidate_mrr=metrics.candidate_mrr,
         candidate_ndcg=metrics.candidate_ndcg,
+        shadow_disagreement_rate=metrics.shadow_disagreement_rate,
+        shadow_fallback_rate=metrics.shadow_fallback_rate,
         full_text_coverage_rate=metrics.full_text_coverage_rate,
         notes=notes,
     )
@@ -381,12 +408,17 @@ def main():
         "--retrieval-source", choices=["openalex", "combined"], default="openalex",
         help="Independent retrieval source: OpenAlex only or existing combined pipeline",
     )
+    parser.add_argument(
+        "--candidate-ranker", choices=["none", "tfidf", "shadow_tfidf"], default="none",
+        help="Evaluation-only candidate ranking experiment",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s — %(message)s")
     out_dir = run_eval(
         args.dataset, args.provider, args.notes, args.resolve_citations, args.context_mode,
         args.retrieval_source,
+        args.candidate_ranker,
     )
     print(f"\n[OK] Eval complete. Results: {out_dir}")
 

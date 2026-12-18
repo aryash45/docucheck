@@ -25,6 +25,18 @@ python -m evals.run_eval --dataset evals/data/public/scifact_dev.jsonl \
   --resolve-citations \
   --notes "Independent retrieval evaluation"
 
+# Run the evaluation-only candidate reranking experiment
+python -m evals.run_eval --dataset evals/data/smoke.jsonl \
+  --provider heuristic --context-mode independent --retrieval-source openalex \
+  --candidate-ranker tfidf \
+  --notes "Evaluation-only TF-IDF candidate reranking experiment"
+
+# Run baseline/reranked shadow verification with baseline fallback
+python -m evals.run_eval --dataset evals/data/smoke.jsonl \
+  --provider heuristic --context-mode independent --retrieval-source openalex \
+  --candidate-ranker shadow_tfidf \
+  --notes "Shadow reranking safety evaluation"
+
 # Reproduce the old deterministic gold-evidence fixture explicitly
 python -m evals.run_eval --dataset evals/data/smoke.jsonl \
   --context-mode gold --notes "Gold context plumbing baseline"
@@ -72,6 +84,8 @@ Labels: `supported`, `refuted`, `unverifiable`.
 | Candidate retrieval recall@k | Gold sources matched by canonical identity in the independently retrieved candidate paper IDs |
 | Candidate MRR | Mean reciprocal rank of the first independently retrieved candidate matching a gold source |
 | Candidate nDCG | Rank-sensitive quality of independently retrieved candidates after source identity matching |
+| Shadow disagreement rate | Claims where baseline and reranked verdicts differ |
+| Shadow fallback rate | Claims where the reranked result was rejected in favor of baseline |
 | Evidence-direction accuracy | Correct supporting/contradicting/neutral labels for matched evidence |
 | Citation link-resolution rate | Resolved checked URLs / checked URLs; `null` when checks are disabled |
 | Quote-verification rate | Exact quotes confirmed in fetched source responses / checked quotes; `null` when disabled |

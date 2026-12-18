@@ -65,6 +65,8 @@ class Prediction:
     retrieved_candidate_ids: list[str] = field(default_factory=list)
     candidate_identity_matches: dict[str, list[str]] = field(default_factory=dict)
     full_text_statuses: dict[str, str] = field(default_factory=dict)
+    shadow_disagreement: bool = False
+    shadow_fallback: bool = False
     fallback_used: bool = False
     error: str = ""
 
@@ -109,6 +111,8 @@ class EvalRunSummary:
     candidate_recall_at_k: float | None = None
     candidate_mrr: float | None = None
     candidate_ndcg: float | None = None
+    shadow_disagreement_rate: float = 0.0
+    shadow_fallback_rate: float = 0.0
     full_text_coverage_rate: float | None = None
     notes: str = ""
 
