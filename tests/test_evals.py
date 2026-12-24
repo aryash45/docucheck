@@ -14,7 +14,7 @@ from pathlib import Path
 
 from evals.schema import EvalClaim, GoldEvidence, Prediction, load_eval_claims
 from evals.metrics import compute_metrics, LABELS
-from evals.run_eval import _build_retrieved_context, _run_single_claim
+from evals.run_eval import _build_retrieved_context, _require_verified_evidence, _run_single_claim
 from src.literature.fetcher import Paper
 from src.literature.fulltext import FullTextResult
 from src.ingestion.chunker import TextChunk
@@ -186,6 +186,30 @@ def test_compute_metrics_records_shadow_safety_rates():
 
     assert metrics.shadow_disagreement_rate == 0.5
     assert metrics.shadow_fallback_rate == 0.5
+
+
+def test_verified_evidence_gate_abstains_without_verified_quote():
+    prediction = Prediction(
+        claim_id="c1", predicted_label="SUPPORTED", confidence=0.9,
+        quote_verification={"paper": False},
+    )
+
+    gated = _require_verified_evidence(prediction, enabled=True)
+
+    assert gated.predicted_label == "UNVERIFIABLE"
+    assert gated.confidence == 0.35
+
+
+def test_verified_evidence_gate_requires_the_verdict_direction():
+    prediction = Prediction(
+        claim_id="c1", predicted_label="REFUTED", confidence=0.9,
+        evidence_directions={"support": "supporting", "counter": "contradicting"},
+        quote_verification={"support": True, "counter": False},
+    )
+
+    gated = _require_verified_evidence(prediction, enabled=True)
+
+    assert gated.predicted_label == "UNVERIFIABLE"
 
 
 def test_run_eval_env_var_safety():
@@ -367,3 +391,24 @@ def test_independent_abstract_fallback_preserves_attempted_full_text_url():
     assert papers[0].paper_id == "openalex-paper"
     assert passages[0].metadata["source_url"] == "https://example.org/full.pdf"
     assert availability == {"openalex-paper": "source_unavailable"}
+
+
+def test_retrieved_context_reuses_supplied_candidate_pool():
+    class FailingOpenAlex:
+        def search(self, query, limit=5):
+            raise AssertionError("provider should not be called")
+
+    paper = Paper(
+        paper_id="pooled-paper", title="Pooled paper", abstract="Evidence", authors=[],
+        year=2024, citation_count=1, source="openAlex", url="https://example.org/paper",
+    )
+    papers, _, _ = _build_retrieved_context(
+        EvalClaim(id="pool", domain="x", document_id="d", claim="claim", gold_label="unverifiable"),
+        type("Pipeline", (), {"oa": FailingOpenAlex()})(),
+        retrieval_source="openalex", candidate_ranker="baseline20",
+        candidate_papers=[paper], full_text_fetcher=type(
+            "Fetcher", (), {"fetch": lambda self, item: FullTextResult(status="metadata_only")}
+        )(),
+    )
+
+    assert [item.paper_id for item in papers] == ["pooled-paper"]

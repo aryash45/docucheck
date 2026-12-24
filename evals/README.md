@@ -31,7 +31,7 @@ python -m evals.run_eval --dataset evals/data/smoke.jsonl \
   --candidate-ranker tfidf \
   --notes "Evaluation-only TF-IDF candidate reranking experiment"
 
-# Run baseline/reranked shadow verification with baseline fallback
+# Run reranked verification with selective baseline fallback
 python -m evals.run_eval --dataset evals/data/smoke.jsonl \
   --provider heuristic --context-mode independent --retrieval-source openalex \
   --candidate-ranker shadow_tfidf \

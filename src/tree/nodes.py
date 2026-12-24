@@ -483,14 +483,14 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
         statuses = {}
         for verification in verifications:
             for item in verification.evidence:
-                if item.direction != "supporting" or item.source_id in statuses:
+                if item.direction not in {"supporting", "contradicting"} or item.source_id in statuses:
                     continue
                 paper = paper_by_id.get(item.source_id)
                 url = item.source_url or str(getattr(paper, "url", "") or "") if paper else item.source_url
                 statuses[item.source_id] = resolver.verify_quote(item.source_id, url, item.quote)
         for verification in verifications:
             for item in verification.evidence:
-                if item.direction != "supporting":
+                if item.direction not in {"supporting", "contradicting"}:
                     continue
                 status = statuses.get(item.source_id)
                 source_status = getattr(status, "source_status", "")
@@ -521,16 +521,18 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
                     status is not None and status.quote_verified
                 )
                 if item.conditions["quote_verified"]:
-                    if entailment_verified:
+                    if item.direction == "contradicting" or entailment_verified:
                         continue
                     if "entailment_unverified" not in verification.review_flags:
                         verification.review_flags.append("entailment_unverified")
                 else:
                     if "quote_unverified" not in verification.review_flags:
                         verification.review_flags.append("quote_unverified")
-                verification.verdict = "UNVERIFIABLE"
-                verification.supported = False
-                verification.confidence = min(verification.confidence, 0.35)
+                # Preserve claim verdict — citation ineligibility does not equal claim unverifiability.
+                # Only lower confidence for SUPPORTED verdicts when quotes aren't verified;
+                # leave REFUTED/UNVERIFIABLE verdicts and the supported flag unchanged.
+                if verification.verdict == "SUPPORTED" and not item.conditions["quote_verified"]:
+                    verification.confidence = min(verification.confidence, 0.35)
         state.citation_statuses = list(statuses.values())
     citation_statuses = {item.source_id: item for item in state.citation_statuses}
     state.verifications = verifications

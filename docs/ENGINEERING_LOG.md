@@ -151,3 +151,29 @@ Never write “complete” without the corresponding test or operational evidenc
 - Shadow smoke result: accuracy `20.00%`, macro-F1 `0.1944`, confidently-wrong
   `0%`, disagreement/fallback `6.67%`, and candidate recall/MRR/nDCG `0.1538`.
 - Production retrieval remains unchanged; the reranker is still experimental.
+
+## 2026-12-18 — Shared-pool selective shadow verification
+
+### Implemented
+
+- Shadow evaluation now fetches one 20-paper provider pool per claim.
+- Baseline and TF-IDF candidate selections reuse that pool.
+- Baseline verification runs only when reranked output is unverifiable, lacks
+  evidence, or has confidence below `0.6`.
+- Added a regression test proving supplied candidate pools bypass provider
+  refetching.
+
+### Verification
+
+- Full suite: `103 passed, 4 deselected, 5 warnings`.
+- A fresh shadow quality evaluation is still required before comparing latency
+  and fallback behavior against the previous shadow result.
+
+### Fresh evaluation result
+
+- Full suite: `104 passed, 4 deselected, 5 warnings`.
+- Candidate recall/MRR/nDCG: `0.1538` each.
+- Confidently-wrong: `0%`, but abstention reached `100%` and fallback reached
+  `100%`.
+- Verdict: the fail-closed gate is safe but too conservative for product use;
+  it must become evidence-direction-aware before rollout.

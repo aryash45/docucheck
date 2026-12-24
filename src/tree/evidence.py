@@ -16,6 +16,18 @@ _ABSENCE = re.compile(
     r"cannot be determined|unable to determine|not enough information)\b",
     re.IGNORECASE,
 )
+# Keywords that signal a claim generalizes beyond its evidence scope.
+# If the claim uses universal/cumulative language but the evidence is
+# restricted (e.g. "on Dataset X", "in patients with condition Y"), this
+# flag is raised so the reviewer can surface the mismatch.
+CLAIM_GENERALIZERS = re.compile(
+    r"\b(?:always|consistently|every|all |any |each )\b",
+    re.IGNORECASE,
+)
+EVIDENCE_LIMITERS = re.compile(
+    r"\b(?:on |in |using |with |under |within |limited to )\b",
+    re.IGNORECASE,
+)
 
 
 def classify_direction(claim: str, quote: str, conditions: dict | None = None) -> str:
@@ -88,10 +100,22 @@ def review_evidence(
     if evidence and max(item.score for item in evidence) < min_score:
         flags.append("weak_evidence")
     if claim:
+        # Existing: numeric claim numbers disjoint from evidence numbers.
         claim_numbers = set(re.findall(r"\d+(?:\.\d+)?", claim))
         evidence_numbers = set(re.findall(r"\d+(?:\.\d+)?", " ".join(item.quote for item in evidence)))
         if claim_numbers and evidence_numbers and claim_numbers.isdisjoint(evidence_numbers):
             flags.append("condition_mismatch")
+        # New: detect when the claim universalizes but the evidence is
+        # explicitly restricted (e.g. claim "always outperforms", evidence
+        # "on Dataset X").  This catches condition mismatches that the
+        # pure-number check misses.
+        claim_has_generalizer = bool(CLAIM_GENERALIZERS.search(claim))
+        evidence_has_limiter = bool(EVIDENCE_LIMITERS.search(" ".join(item.quote for item in evidence)))
+        if claim_has_generalizer and evidence_has_limiter:
+            # Only flag if the claim numbers check didn't already catch it;
+            # the numeric check is a stronger signal.
+            if "condition_mismatch" not in flags:
+                flags.append("condition_mismatch")
     if any(not item.source_id or not item.quote.strip() for item in evidence):
         flags.append("citation_integrity")
     if any(item.char_start is not None and item.char_end is not None and item.char_end < item.char_start for item in evidence):

@@ -98,15 +98,16 @@ def _build_retrieved_context(
     retrieval_source: str = "openalex",
     full_text_fetcher: FullTextFetcher | None = None,
     candidate_ranker: str = "none",
+    candidate_papers: list[Paper] | None = None,
 ) -> tuple[list[Paper], list[TextChunk], dict[str, str]]:
     """Fetch independent papers and prefer public full-text passages."""
     candidate_limit = 20 if candidate_ranker in {"tfidf", "baseline20"} else 5
-    if retrieval_source == "openalex":
+    if candidate_papers is not None:
+        papers = list(candidate_papers)
+    elif retrieval_source == "openalex":
         papers = literature_pipeline.oa.search(claim.claim, limit=candidate_limit)
     else:
-        papers = literature_pipeline.fetch(
-            claim.claim, limit_per_source=candidate_limit, cache_results=False,
-        )
+        papers = literature_pipeline.fetch(claim.claim, limit_per_source=candidate_limit, cache_results=False)
     papers = rank_papers(claim.claim, papers, top_k=5) if candidate_ranker == "tfidf" else papers[:5]
     passages = []
     full_text_statuses = {}
@@ -145,6 +146,7 @@ def _run_single_claim(
     retrieval_source: str = "openalex",
     full_text_fetcher: FullTextFetcher | None = None,
     candidate_ranker: str = "none",
+    candidate_papers: list[Paper] | None = None,
 ) -> Prediction:
     """Run the DocuCheck verifier on a single eval claim and return a Prediction."""
     full_text_statuses = {}
@@ -157,6 +159,7 @@ def _run_single_claim(
             eval_claim, pipeline, retrieval_source=retrieval_source,
             full_text_fetcher=full_text_fetcher,
             candidate_ranker=candidate_ranker,
+            candidate_papers=candidate_papers,
         )
     else:
         papers = []
@@ -233,6 +236,28 @@ def _run_single_claim(
     )
 
 
+def _fetch_candidate_pool(claim: EvalClaim, pipeline: LiteraturePipeline, source: str) -> list[Paper]:
+    if source == "openalex":
+        return pipeline.oa.search(claim.claim, limit=20)
+    return pipeline.fetch(claim.claim, limit_per_source=20, cache_results=False)
+
+
+def _require_verified_evidence(prediction: Prediction, enabled: bool) -> Prediction:
+    direction = {"SUPPORTED": "supporting", "REFUTED": "contradicting"}.get(
+        prediction.predicted_label
+    )
+    required_sources = [
+        source_id for source_id, item_direction in prediction.evidence_directions.items()
+        if item_direction == direction
+    ]
+    if enabled and direction and not any(
+        prediction.quote_verification.get(source_id, False) for source_id in required_sources
+    ):
+        prediction.predicted_label = "UNVERIFIABLE"
+        prediction.confidence = min(prediction.confidence, 0.35)
+    return prediction
+
+
 def run_eval(
     dataset_path: str,
     provider: str = "heuristic",
@@ -253,21 +278,34 @@ def run_eval(
     for claim in claims:
         t0 = time.monotonic()
         if candidate_ranker == "shadow_tfidf":
-            baseline = _run_single_claim(
-                claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
-                literature_pipeline=literature_pipeline, retrieval_source=retrieval_source,
-                full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
-                candidate_ranker="baseline20",
-            )
+            pool = _fetch_candidate_pool(claim, literature_pipeline, retrieval_source)
             ranked = _run_single_claim(
                 claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
                 literature_pipeline=literature_pipeline, retrieval_source=retrieval_source,
                 full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
                 candidate_ranker="tfidf",
+                candidate_papers=pool,
             )
-            pred = ranked if ranked.predicted_label == baseline.predicted_label else baseline
+            ranked = _require_verified_evidence(ranked, resolve_citations)
+            risky = (
+                ranked.predicted_label == "UNVERIFIABLE"
+                or not ranked.evidence_ids
+                or ranked.confidence < 0.6
+            )
+            baseline = ranked
+            if risky:
+                baseline = _run_single_claim(
+                    claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,
+                    literature_pipeline=literature_pipeline, retrieval_source=retrieval_source,
+                    full_text_fetcher=FullTextFetcher() if context_mode == "independent" else None,
+                    candidate_ranker="baseline20", candidate_papers=pool,
+                )
+                baseline = _require_verified_evidence(baseline, resolve_citations)
+            pred = baseline if risky else ranked
+            pred.retrieved_candidate_ids = ranked.retrieved_candidate_ids
+            pred.candidate_identity_matches = ranked.candidate_identity_matches
             pred.shadow_disagreement = ranked.predicted_label != baseline.predicted_label
-            pred.shadow_fallback = pred.shadow_disagreement
+            pred.shadow_fallback = risky or pred.shadow_disagreement
         else:
             pred = _run_single_claim(
                 claim, provider, resolve_citations=resolve_citations, context_mode=context_mode,

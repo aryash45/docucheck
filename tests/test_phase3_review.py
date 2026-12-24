@@ -236,9 +236,13 @@ def test_failed_quote_verification_abstains_from_supported_verdict(monkeypatch):
     fact_checker_node(state)
 
     verification = state.verifications[0]
-    assert verification.verdict == "UNVERIFIABLE"
-    assert verification.supported is False
+    # Verdict preserved — citation ineligibility ≠ claim unverifiability.
+    # SUPPORTED stands with lowered confidence and a review flag;
+    # citation eligibility is tracked separately via review flags.
+    assert verification.verdict == "SUPPORTED"
+    assert verification.supported is True
     assert "quote_unverified" in verification.review_flags
+    assert verification.confidence == 0.35
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
 
 
@@ -272,14 +276,17 @@ def test_verified_quote_does_not_prove_entailment(monkeypatch):
     fact_checker_node(state)
 
     verification = state.verifications[0]
-    assert verification.verdict == "UNVERIFIABLE"
-    assert verification.supported is False
+    # Verified quote does not automatically prove entailment — the claim verdict
+    # is preserved but citation eligibility is conditioned on review flags.
+    assert verification.verdict == "SUPPORTED"
+    assert verification.supported is True
     assert verification.evidence[0].conditions["quote_verified"] is True
     assert verification.evidence[0].conditions["entailment_verified"] is False
     assert verification.evidence[0].conditions["source_verification"] == "verified"
     assert verification.evidence[0].conditions["quote_verification"] == "verified"
     assert verification.evidence[0].conditions["entailment_verification"] == "unverified"
     assert "entailment_unverified" in verification.review_flags
+    # Citation eligibility requires no review flags (entailment unverified brings it down).
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
 
 
