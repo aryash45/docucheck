@@ -29,3 +29,7 @@ outputs/*
 .vscode/
 .idea/
 .backboard/
+
+# Local planning/tool state
+.planning/
+.superpowers/
