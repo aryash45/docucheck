@@ -177,3 +177,18 @@ Never write “complete” without the corresponding test or operational evidenc
   `100%`.
 - Verdict: the fail-closed gate is safe but too conservative for product use;
   it must become evidence-direction-aware before rollout.
+
+## 2026-12-25 — Restore fail-closed supported-claim verification
+
+### Implemented
+
+- Supported claims now become `UNVERIFIABLE` when an evidence quote cannot be
+  verified against its source.
+- Supporting evidence with unverified entailment also fails closed.
+- Regression tests now assert that these claims are not marked supported.
+- Condition mismatch detection now covers universal claims with restricted
+  evidence and avoids flagging claims whose own scope matches the evidence.
+
+### Verification
+
+- Full local suite: `107 passed, 4 deselected, 6 warnings`.

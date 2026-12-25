@@ -110,8 +110,9 @@ def review_evidence(
         # "on Dataset X").  This catches condition mismatches that the
         # pure-number check misses.
         claim_has_generalizer = bool(CLAIM_GENERALIZERS.search(claim))
+        claim_has_limiter = bool(EVIDENCE_LIMITERS.search(claim))
         evidence_has_limiter = bool(EVIDENCE_LIMITERS.search(" ".join(item.quote for item in evidence)))
-        if claim_has_generalizer and evidence_has_limiter:
+        if claim_has_generalizer and evidence_has_limiter and not claim_has_limiter:
             # Only flag if the claim numbers check didn't already catch it;
             # the numeric check is a stronger signal.
             if "condition_mismatch" not in flags:

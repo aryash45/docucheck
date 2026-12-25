@@ -39,6 +39,22 @@ def test_review_flags_numeric_condition_mismatch():
     assert "condition_mismatch" in flags
 
 
+def test_review_flags_universal_claim_with_limited_evidence():
+    flags = review_evidence(
+        [_evidence("supporting", quote="On Dataset X, the model outperformed the baseline.")],
+        claim="The model always outperforms the baseline",
+    )
+    assert "condition_mismatch" in flags
+
+
+def test_review_does_not_flag_matching_claim_and_evidence_scope():
+    flags = review_evidence(
+        [_evidence("supporting", quote="Every patient in the study improved.")],
+        claim="Every patient in the study improved",
+    )
+    assert "condition_mismatch" not in flags
+
+
 def test_absence_language_is_not_mistaken_for_refutation():
     assert classify_direction(
         "The treatment reduces mortality",
@@ -236,11 +252,9 @@ def test_failed_quote_verification_abstains_from_supported_verdict(monkeypatch):
     fact_checker_node(state)
 
     verification = state.verifications[0]
-    # Verdict preserved — citation ineligibility ≠ claim unverifiability.
-    # SUPPORTED stands with lowered confidence and a review flag;
-    # citation eligibility is tracked separately via review flags.
-    assert verification.verdict == "SUPPORTED"
-    assert verification.supported is True
+    # An unverified source quote cannot support a claim.
+    assert verification.verdict == "UNVERIFIABLE"
+    assert verification.supported is False
     assert "quote_unverified" in verification.review_flags
     assert verification.confidence == 0.35
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
@@ -276,10 +290,9 @@ def test_verified_quote_does_not_prove_entailment(monkeypatch):
     fact_checker_node(state)
 
     verification = state.verifications[0]
-    # Verified quote does not automatically prove entailment — the claim verdict
-    # is preserved but citation eligibility is conditioned on review flags.
-    assert verification.verdict == "SUPPORTED"
-    assert verification.supported is True
+    # A verified quote does not automatically prove entailment.
+    assert verification.verdict == "UNVERIFIABLE"
+    assert verification.supported is False
     assert verification.evidence[0].conditions["quote_verified"] is True
     assert verification.evidence[0].conditions["entailment_verified"] is False
     assert verification.evidence[0].conditions["source_verification"] == "verified"

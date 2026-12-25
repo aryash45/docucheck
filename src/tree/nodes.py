@@ -528,10 +528,17 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
                 else:
                     if "quote_unverified" not in verification.review_flags:
                         verification.review_flags.append("quote_unverified")
-                # Preserve claim verdict — citation ineligibility does not equal claim unverifiability.
-                # Only lower confidence for SUPPORTED verdicts when quotes aren't verified;
-                # leave REFUTED/UNVERIFIABLE verdicts and the supported flag unchanged.
-                if verification.verdict == "SUPPORTED" and not item.conditions["quote_verified"]:
+                # Fail closed: a supported claim must have source-backed evidence.
+                # Otherwise downstream reports would count an unverified claim as supported.
+                if verification.verdict == "SUPPORTED" and (
+                    not item.conditions["quote_verified"]
+                    or (
+                        item.direction == "supporting"
+                        and not item.conditions["entailment_verified"]
+                    )
+                ):
+                    verification.verdict = "UNVERIFIABLE"
+                    verification.supported = False
                     verification.confidence = min(verification.confidence, 0.35)
         state.citation_statuses = list(statuses.values())
     citation_statuses = {item.source_id: item for item in state.citation_statuses}
