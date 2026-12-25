@@ -192,3 +192,6 @@ Never write “complete” without the corresponding test or operational evidenc
 ### Verification
 
 - Full local suite: `107 passed, 4 deselected, 6 warnings`.
+- Independent OpenAlex smoke evaluation was attempted from commit `bfac456`;
+  the provider returned HTTP `429 Too Many Requests` before the first claim
+  completed, so no independent metrics were produced or recorded.
