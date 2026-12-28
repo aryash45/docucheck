@@ -7,7 +7,7 @@
 Research claims deserve more than plausible citations. DocuCheck is a local Python research pipeline that connects manuscript claims to traceable academic evidence, helping researchers inspect support, contradiction, uncertainty, and citation readiness.
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Local tests](https://img.shields.io/badge/local%20tests-81%20passed-2ea44f?logo=pytest&logoColor=white)](tests/)
+[![Local tests](https://img.shields.io/badge/local%20tests-112%20passed-2ea44f?logo=pytest&logoColor=white)](tests/)
 [![Repository](https://img.shields.io/badge/repository-aryash45%2Fdocucheck-181717?logo=github&logoColor=white)](https://github.com/aryash45/docucheck)
 
 </div>
@@ -295,7 +295,7 @@ python -m pytest tests/test_tree.py
 python -m pytest -m integration
 ~~~
 
-The latest recorded local baseline is 81 passed, 4 deselected, 5 warnings. This is a local snapshot, not hosted CI status.
+The latest recorded local baseline is 112 passed, 4 deselected, 6 warnings. This is a local snapshot, not hosted CI status.
 
 ## Contributing
 

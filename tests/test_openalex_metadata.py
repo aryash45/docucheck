@@ -55,3 +55,49 @@ def test_openalex_marks_work_without_public_full_text_as_metadata_only(monkeypat
 
     assert paper.full_text_url == ""
     assert paper.full_text_status == "metadata_only"
+
+
+def test_openalex_uses_api_key_from_environment(monkeypatch):
+    captured = {}
+
+    def fake_get(*args, **kwargs):
+        captured.update(kwargs)
+        return FakeResponse({"results": []})
+
+    monkeypatch.setenv("OPENALEX_API_KEY", "test-key")
+    monkeypatch.setattr("src.literature.fetcher.requests.get", fake_get)
+
+    OpenAlexFetcher().search("evidence", limit=1)
+
+    assert captured["headers"] == {"Authorization": "Bearer test-key"}
+    assert "api_key" not in captured["params"]
+
+
+def test_openalex_omits_placeholder_api_key(monkeypatch):
+    captured = {}
+
+    def fake_get(*args, **kwargs):
+        captured.update(kwargs)
+        return FakeResponse({"results": []})
+
+    monkeypatch.setenv("OPENALEX_API_KEY", "your_openalex_api_key_here")
+    monkeypatch.setattr("src.literature.fetcher.requests.get", fake_get)
+
+    OpenAlexFetcher().search("evidence", limit=1)
+
+    assert captured["headers"] == {}
+
+
+def test_openalex_constructor_key_overrides_environment(monkeypatch):
+    captured = {}
+
+    def fake_get(*args, **kwargs):
+        captured.update(kwargs)
+        return FakeResponse({"results": []})
+
+    monkeypatch.setenv("OPENALEX_API_KEY", "environment-key")
+    monkeypatch.setattr("src.literature.fetcher.requests.get", fake_get)
+
+    OpenAlexFetcher(api_key="constructor-key").search("evidence", limit=1)
+
+    assert captured["headers"] == {"Authorization": "Bearer constructor-key"}

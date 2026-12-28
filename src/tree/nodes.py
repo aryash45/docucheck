@@ -528,15 +528,28 @@ def fact_checker_node(state: ResearchState) -> ResearchState:
                 else:
                     if "quote_unverified" not in verification.review_flags:
                         verification.review_flags.append("quote_unverified")
-                # Fail closed: a supported claim must have source-backed evidence.
-                # Otherwise downstream reports would count an unverified claim as supported.
-                if verification.verdict == "SUPPORTED" and (
-                    not item.conditions["quote_verified"]
-                    or (
-                        item.direction == "supporting"
-                        and not item.conditions["entailment_verified"]
+                # Fail closed: a decisive verdict must be backed by a verified
+                # quote and independently verified entailment in its direction.
+                # Otherwise downstream reports would count unverified evidence
+                # as support or contradiction.
+                fail_closed = (
+                    verification.verdict == "SUPPORTED"
+                    and (
+                        not item.conditions["quote_verified"]
+                        or (
+                            item.direction == "supporting"
+                            and not item.conditions["entailment_verified"]
+                        )
                     )
-                ):
+                ) or (
+                    verification.verdict == "REFUTED"
+                    and item.direction == "contradicting"
+                    and (
+                        not item.conditions["quote_verified"]
+                        or not item.conditions["entailment_verified"]
+                    )
+                )
+                if fail_closed:
                     verification.verdict = "UNVERIFIABLE"
                     verification.supported = False
                     verification.confidence = min(verification.confidence, 0.35)
@@ -607,10 +620,9 @@ def _verify_claim(
             if verdict not in ("SUPPORTED", "REFUTED", "UNVERIFIABLE"):
                 verdict = "UNVERIFIABLE"
             confidence = float(parsed.get("confidence", 0.5))
-            if verdict == "SUPPORTED":
-                for item in retrieved_evidence:
-                    if item.direction == "supporting":
-                        item.conditions["entailment_verified"] = True
+            # The response contains only a claim-level verdict. It does not
+            # identify which passage entails that verdict, so leave evidence-
+            # level entailment unverified until a passage-aware check runs.
             return ClaimVerification(
                 claim_id=claim.claim_id,
                 supported=verdict == "SUPPORTED",

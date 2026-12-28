@@ -195,3 +195,39 @@ Never write “complete” without the corresponding test or operational evidenc
 - Independent OpenAlex smoke evaluation was attempted from commit `bfac456`;
   the provider returned HTTP `429 Too Many Requests` before the first claim
   completed, so no independent metrics were produced or recorded.
+
+## 2026-12-28 — Ranking-induced verification error diagnosis
+
+### Diagnosis
+
+- Compared the baseline identity-aware run (`21cfb3c`, `20261218T174354Z`)
+  with the TF-IDF reranking experiment (`d97340e`, `20261218T181539Z`).
+- TF-IDF reranking improved candidate recall/MRR/nDCG from `0.0769` to
+  `0.1538`, but changed `smoke_003` (gold `SUPPORTED`) to `REFUTED` at
+  confidence `0.75`. The newly selected candidate passage contained negation
+  language that the lexical direction classifier treated as contradiction.
+- The fail-closed citation gate only protected `SUPPORTED` verdicts. An
+  unverified `REFUTED` verdict could therefore survive with high confidence,
+  which also explains the `6.67%` confidently-wrong rate in that run.
+
+### Implemented
+
+- `fact_checker_node` now fails closed for both decisive verdict directions:
+  an unverified `REFUTED` verdict based on contradicting evidence is downgraded
+  to `UNVERIFIABLE` with lowered confidence and the existing quote review flag.
+- The LLM verification path leaves passage-level `entailment_verified` unset
+  because its response contains only a claim-level verdict, not evidence IDs.
+- Added a regression test covering an unverified lexical contradiction.
+
+### Verification
+
+- Focused review/OpenAlex/eval tests: `39 passed, 5 warnings`.
+- Full local suite: `112 passed, 4 deselected, 6 warnings`.
+- No fresh independent provider run was claimed; this entry records the
+  diagnosis from the preserved eval artifacts and the regression-tested fix.
+
+### Remaining
+
+- Re-run a live independent evaluation once provider rate limits permit.
+- Continue Phase 1 with contradictory-evidence discovery (REQ-005) and
+  reproducible benchmark snapshots.

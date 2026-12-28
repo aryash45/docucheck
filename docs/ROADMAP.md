@@ -53,10 +53,14 @@ An evaluation-only TF-IDF reranking experiment retrieved 20 candidates and
 selected 5, raising candidate recall/MRR/nDCG to `0.1538`. It did not pass the
 acceptance gate because the gain was below 10 percentage points and the
 confidently-wrong rate increased to `6.67%` from `0%`. Production retrieval is
-unchanged; the next task is to diagnose ranking-induced verification errors.
-An opt-in shadow mode now preserves the baseline verdict on disagreement. Its
-smoke run restored confidently-wrong to `0%` with a `6.67%` fallback rate, but
-the extra verification cost means it remains evaluation-only until SciFact
+unchanged. Ranking-induced verification errors were diagnosed from the saved
+runs: reranking surfaced a negation-heavy passage that the lexical direction
+classifier labeled contradictory for a supported claim, and the fail-closed
+gate only protected `SUPPORTED` verdicts. The factual-verification path now
+fails closed on unverified `REFUTED` verdicts as well, covered by a regression
+test. An opt-in shadow mode now preserves the baseline verdict on disagreement.
+Its smoke run restored confidently-wrong to `0%` with a `6.67%` fallback rate,
+but the extra verification cost means it remains evaluation-only until SciFact
 validation and latency measurement are complete.
 
 ## Phase 2 — Document intelligence

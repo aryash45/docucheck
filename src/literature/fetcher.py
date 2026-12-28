@@ -84,6 +84,11 @@ class SemanticScholarFetcher:
 class OpenAlexFetcher:
     BASE_URL = "https://api.openalex.org"
 
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or os.getenv("OPENALEX_API_KEY")
+        if self.api_key and self.api_key.startswith("your_"):
+            self.api_key = None
+
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=2, max=10))
     def search(self, query: str, limit: int = 50) -> list[Paper]:
         """Search OpenAlex for papers."""
@@ -95,8 +100,8 @@ class OpenAlexFetcher:
             "filter": "has_abstract:true",
             "select": "id,title,abstract_inverted_index,authorships,publication_year,cited_by_count,doi,best_oa_location"
         }
-
-        resp = requests.get(url, params=params, timeout=30)
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        resp = requests.get(url, params=params, headers=headers, timeout=30)
         resp.raise_for_status()
         data = resp.json()
 

@@ -4,7 +4,7 @@ from src.tree.evidence import classify_direction, review_evidence
 from src.tree.state import PassageEvidence
 from src.ingestion.chunker import TextChunk
 from src.literature.fetcher import Paper
-from src.tree.nodes import fact_checker_node
+from src.tree.nodes import _verify_claim, fact_checker_node
 from src.tree.state import Claim, CitationStatus, ClaimVerification, ResearchState
 from src.citations.generator import generate_citation_proposals
 from src.citations.resolver import CitationStatus as ResolverStatus
@@ -93,6 +93,33 @@ def test_unverified_entailment_cannot_become_supported(monkeypatch):
     fact_checker_node(state)
     assert state.verifications[0].verdict == "UNVERIFIABLE"
     assert "entailment_unverified" in state.verifications[0].review_flags
+
+
+def test_llm_verdict_does_not_mark_all_matching_passages_as_entailing(monkeypatch):
+    monkeypatch.setattr(
+        "src.tree.nodes._call_gemini",
+        lambda prompt, max_tokens: '{"verdict":"SUPPORTED","confidence":0.9,"rationale":"The claim is supported."}',
+    )
+    claim = Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])
+    passages = [
+        TextChunk(
+            "paper:chunk_0", "The treatment reduces mortality in the study cohort.",
+            0, 1, document_id="paper",
+        ),
+        TextChunk(
+            "paper:chunk_1", "The treatment reduces mortality but the mechanism is unclear.",
+            1, 2, document_id="paper",
+        ),
+    ]
+
+    verification = _verify_claim(claim, [], "mortality", passages)
+
+    assert verification.verdict == "SUPPORTED"
+    assert verification.evidence
+    assert all(
+        item.conditions.get("entailment_verified") is not True
+        for item in verification.evidence
+    )
 
 
 def test_citation_contract_blocks_claim_without_evidence():
@@ -258,6 +285,46 @@ def test_failed_quote_verification_abstains_from_supported_verdict(monkeypatch):
     assert "quote_unverified" in verification.review_flags
     assert verification.confidence == 0.35
     assert state.citation_proposals[0].status == CitationStatus.NEEDS_REVIEW
+
+
+def test_failed_quote_verification_abstains_from_refuted_verdict(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    class FailedResolver:
+        def verify_quote(self, source_id, url, quote):
+            return ResolverStatus(
+                source_id=source_id,
+                url=url,
+                status="unresolved",
+                reason="Quote not found in source response",
+                quote_verified=False,
+            )
+
+    monkeypatch.setattr("src.tree.nodes.CitationResolver", FailedResolver)
+    paper = Paper(
+        "paper", "Paper",
+        "However, the treatment does not reduce mortality.", [], 2026, 0,
+        "test", "https://example.org/paper",
+    )
+    state = ResearchState(
+        papers=[paper],
+        claims=[Claim("claim", "eval", "The treatment reduces mortality", ["Paper"])],
+        passages=[TextChunk(
+            "paper:chunk_0", "However, the treatment does not reduce mortality.", 0, 1,
+            document_id="paper", metadata={"source_text_verified": False},
+        )],
+        resolve_citations=True,
+    )
+
+    fact_checker_node(state)
+
+    verification = state.verifications[0]
+    # Ranking can surface a negation-heavy passage; an unverified contradiction
+    # cannot produce a confident REFUTED verdict.
+    assert verification.verdict == "UNVERIFIABLE"
+    assert verification.supported is False
+    assert "quote_unverified" in verification.review_flags
+    assert verification.confidence == 0.35
 
 
 def test_verified_quote_does_not_prove_entailment(monkeypatch):
