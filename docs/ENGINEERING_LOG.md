@@ -223,11 +223,15 @@ Never write “complete” without the corresponding test or operational evidenc
 
 - Focused review/OpenAlex/eval tests: `39 passed, 5 warnings`.
 - Full local suite: `112 passed, 4 deselected, 6 warnings`.
-- No fresh independent provider run was claimed; this entry records the
-  diagnosis from the preserved eval artifacts and the regression-tested fix.
+- Independent OpenAlex smoke at committed `4e930c0`, with gold evidence
+  excluded, heuristic verification, and dense retrieval/citation URL checks
+  disabled for a deterministic baseline: accuracy `33.33%`, macro-F1 `0.3452`,
+  confidently-wrong `0%`, abstention `80%`, candidate recall/MRR/nDCG
+  `0.0769`, and full-text coverage `41.33%`.
 
 ### Remaining
 
-- Re-run a live independent evaluation once provider rate limits permit.
+- Improve candidate retrieval and supporting-evidence selection; the committed
+  smoke still has candidate recall `0.0769` and selected-evidence recall `0`.
 - Continue Phase 1 with contradictory-evidence discovery (REQ-005) and
   reproducible benchmark snapshots.

@@ -63,6 +63,13 @@ Its smoke run restored confidently-wrong to `0%` with a `6.67%` fallback rate,
 but the extra verification cost means it remains evaluation-only until SciFact
 validation and latency measurement are complete.
 
+The committed authenticated OpenAlex smoke at `4e930c0` (gold evidence
+excluded, heuristic verifier, dense retrieval and citation URL checks disabled)
+produced accuracy `33.33%`, macro-F1 `0.3452`, abstention `80%`, and
+confidently-wrong `0%`. Candidate recall/MRR/nDCG remained `0.0769` and
+selected-evidence recall remained `0`, so retrieval and evidence selection are
+still the next reliability bottleneck.
+
 ## Phase 2 — Document intelligence
 
 Build structured document representation, stable block IDs, paragraph/section and table-aware parsing, versioning, content hashes, stable claim-to-document anchors, page/character metadata, and anchor recovery. DOCX is the primary editable format; PDF auditing remains supported without attempting complex PDF editing initially.
